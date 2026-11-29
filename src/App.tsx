@@ -848,7 +848,16 @@ export function App() {
         <button type="button" className={scope === "family" ? "on" : ""} onClick={() => chooseScope("family")}>Gia đình</button>
         <button type="button" className={scope === "personal" ? "on" : ""} onClick={() => chooseScope("personal")}>Cá nhân</button>
       </div>
-      {dialogs.map((dialog, index) => (
+      {dialogs.map((dialog, index) => dialog.kind === "menu" ? (
+        <MenuDrawer
+          key={index}
+          onClose={pop}
+          onPick={(next) => { pop(); push(next); }}
+          onBackup={() => { pop(); void backup(); }}
+          onRestore={() => { fileRef.current?.click(); pop(); }}
+          onReset={() => { pop(); resetAllData(); }}
+        />
+      ) : (
         <Sheet key={index} onClose={pop}>
           {dialog.kind === "msg" && (
             <>
@@ -976,15 +985,6 @@ export function App() {
               <div className="btns"><button type="button" className="b1" onClick={pop}>Đóng</button></div>
             </>
           )}
-          {dialog.kind === "menu" && (
-            <MenuSheet
-              onClose={pop}
-              onPick={(next) => { pop(); push(next); }}
-              onBackup={() => { pop(); void backup(); }}
-              onRestore={() => { fileRef.current?.click(); pop(); }}
-              onReset={() => { pop(); resetAllData(); }}
-            />
-          )}
           {dialog.kind === "help" && (
             <>
               <h3>❓ Hướng dẫn</h3>
@@ -1062,6 +1062,59 @@ function Fold({ label, income, expense, open, onToggle, children }: {
   );
 }
 
+function MenuDrawer({ onClose, onPick, onBackup, onRestore, onReset }: {
+  onClose: () => void;
+  onPick: (dialog: Dialog) => void;
+  onBackup: () => void;
+  onRestore: () => void;
+  onReset: () => void;
+}) {
+  const [closing, setClosing] = useState(false);
+  const closeRef = useRef(onClose);
+  const done = useRef(false);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, []);
+
+  function finish() {
+    if (done.current) return;
+    done.current = true;
+    closeRef.current();
+  }
+
+  function requestClose() {
+    if (done.current || closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      finish();
+      return;
+    }
+    setClosing(true);
+  }
+
+  useEffect(() => {
+    if (!closing) return;
+    const timer = window.setTimeout(finish, 260);
+    return () => window.clearTimeout(timer);
+  }, [closing]);
+
+  return (
+    <div className={closing ? "drawer-bg closing" : "drawer-bg"} onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
+      <div
+        className="drawer"
+        role="dialog"
+        aria-label="Menu"
+        onAnimationEnd={(event) => { if (closing && event.animationName === "drawer-out") finish(); }}
+      >
+        <MenuSheet onClose={requestClose} onPick={onPick} onBackup={onBackup} onRestore={onRestore} onReset={onReset} />
+      </div>
+    </div>
+  );
+}
+
 function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset }: {
   onClose: () => void;
   onPick: (dialog: Dialog) => void;
@@ -1071,7 +1124,10 @@ function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset }: {
 }) {
   return (
     <>
-      <h3>Menu</h3>
+      <div className="drawer-head">
+        <h3>Menu</h3>
+        <button type="button" className="drawer-x" aria-label="Đóng menu" onClick={onClose}>✕</button>
+      </div>
       <p className="menu-label">Số liệu</p>
       <div className="menu-list">
         <button type="button" onClick={() => onPick({ kind: "totals" })}><span aria-hidden="true">💵</span> Tổng thu chi</button>
