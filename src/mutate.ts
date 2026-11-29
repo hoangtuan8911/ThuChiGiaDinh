@@ -1,4 +1,4 @@
-import type { Account, AppData, Flow, LedgerScope, Transaction, TxType } from "./types";
+import type { Account, AppData, Flow, LedgerScope, Repeat, Transaction, TxType } from "./types";
 import { isAmountDraft, isIsoDate, parseAmount } from "./money";
 
 export type Result = { ok: true; data: AppData } | { ok: false; error: string };
@@ -33,6 +33,8 @@ export interface TxInput {
   toAccountId: string;
   note: string;
   scope?: LedgerScope;
+  /** Chỉ dùng với khoản chi. Rỗng thì tắt nhắc mua lại. */
+  repeat?: Repeat | "";
 }
 
 export function saveTransaction(data: AppData, input: TxInput): Result {
@@ -52,6 +54,7 @@ export function saveTransaction(data: AppData, input: TxInput): Result {
   const next = copy(data);
   const existing = input.id ? next.transactions.find((tx) => tx.id === input.id) : undefined;
   const id = existing?.id ?? nextId(next);
+  const repeat = input.type === "x" && (input.repeat === "month" || input.repeat === "year") ? input.repeat : undefined;
   const tx: Transaction = {
     id,
     type: input.type,
@@ -65,8 +68,11 @@ export function saveTransaction(data: AppData, input: TxInput): Result {
     order: existing?.order,
     scope: input.scope ?? existing?.scope ?? "family",
   };
-  if (existing) Object.assign(existing, tx);
-  else next.transactions.push(tx);
+  if (repeat) tx.repeat = repeat;
+  if (existing) {
+    Object.assign(existing, tx);
+    if (!repeat) delete existing.repeat;
+  } else next.transactions.push(tx);
   return { ok: true, data: next };
 }
 

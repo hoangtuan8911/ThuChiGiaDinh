@@ -1,5 +1,5 @@
 import { freshData } from "./defaults";
-import type { Account, AccountKind, AppData, Books, Category, LedgerScope, Transaction, TxType } from "./types";
+import type { Account, AccountKind, AppData, Books, Category, LedgerScope, Repeat, Transaction, TxType } from "./types";
 
 const KINDS = new Set<AccountKind>(["bank", "ew", "cash", "cr"]);
 const TYPES = new Set<TxType>(["t", "x", "p"]);
@@ -160,6 +160,7 @@ function asTransaction(value: unknown): Transaction | null {
   const scope: LedgerScope = value.scope === "personal" ? "personal" : "family";
   const tx: Transaction = { id, type, date, amount, category, sub, accountId, toAccountId, note, scope };
   if (order !== undefined && Number.isFinite(order)) tx.order = order;
+  if (type === "x" && (value.repeat === "month" || value.repeat === "year")) tx.repeat = value.repeat as Repeat;
   return tx;
 }
 

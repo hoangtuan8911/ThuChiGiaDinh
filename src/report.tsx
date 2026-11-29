@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { daySeries, monthSeries, type MonthPoint } from "./calc";
-import { formatVnd, monthLabel, shiftMonth } from "./money";
-import { REPORT_SCOPE_LABEL, type LedgerScope, type ReportScope, type Transaction } from "./types";
+import { daySeries, monthSeries, upcomingRepurchases, type MonthPoint } from "./calc";
+import { formatFullDay, formatVnd, monthLabel, shiftMonth } from "./money";
+import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type LedgerScope, type ReportScope, type Transaction } from "./types";
 
 type Mode = "month" | "range";
 type Preset = "3" | "6" | "12" | "year";
@@ -37,6 +37,7 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
       <small className="hint">
         {scope === "all" ? "Đang xem tổng cả hai sổ." : `Đang xem sổ ${REPORT_SCOPE_LABEL[scope].toLowerCase()}.`} Chuyển khoản không tính là thu hay chi. Cột xanh là thu, cột đỏ là chi.
       </small>
+      <BuyAgain transactions={scoped} today={today} showScope={scope === "all"} />
       {mode === "month" ? (
         <MonthDays transactions={scoped} month={dayMonth} today={today} onMonth={setDayMonth} />
       ) : (
@@ -160,6 +161,41 @@ function MonthRange({ transactions, endMonth, from, to, onFrom, onTo }: { transa
         </>
       )}
     </>
+  );
+}
+
+function BuyAgain({ transactions, today, showScope }: { transactions: Transaction[]; today: string; showScope: boolean }) {
+  const items = upcomingRepurchases(transactions, today);
+  const total = items.reduce((sum, item) => sum + item.withinYear, 0);
+  return (
+    <div className="buy-again">
+      <h4>Cần mua lại</h4>
+      <small className="hint">Khoản chi đã bật Sẽ mua lại. Ước tính 12 tháng tới, chưa ghi vào sổ và chưa trừ số dư.</small>
+      {items.length === 0 ? (
+        <div className="empty">Chưa có. Sửa một khoản chi rồi bật Sẽ mua lại.</div>
+      ) : (
+        <>
+          <div className="list gap">
+            {items.map((item) => (
+              <div key={item.id} className="row">
+                <div className="l">
+                  <b>{item.title}</b>
+                  <small>
+                    {item.repeat === "month" ? "Mỗi tháng" : "Mỗi năm"}
+                    {" · Lần tới "}
+                    {formatFullDay(item.nextDate)}
+                    {showScope ? ` · ${SCOPE_LABEL[item.scope]}` : ""}
+                    {item.withinYear === 0 ? " · Sau 12 tháng tới" : item.withinYear > item.amount ? ` · 12 tháng ${formatVnd(item.withinYear)}` : ""}
+                  </small>
+                </div>
+                <span className="amt x">−{formatVnd(item.amount)}</span>
+              </div>
+            ))}
+          </div>
+          <p className="buy-total">Ước tính 12 tháng tới: {formatVnd(total)}</p>
+        </>
+      )}
+    </div>
   );
 }
 

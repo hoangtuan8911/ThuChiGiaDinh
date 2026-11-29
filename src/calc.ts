@@ -1,6 +1,6 @@
 import { PALETTE } from "./defaults";
-import { formatVnd, shiftMonth } from "./money";
-import type { Account, AppData, Category, LedgerScope, ReportScope, Tone, Transaction, TxType } from "./types";
+import { formatVnd, isIsoDate, shiftMonth } from "./money";
+import type { Account, AppData, Category, LedgerScope, Repeat, ReportScope, Tone, Transaction, TxType } from "./types";
 
 export interface AccountSnapshot {
   account: Account;
@@ -349,6 +349,79 @@ export function recentAmounts(
     if (picked.length > 0) return picked;
   }
   return unique(pool);
+}
+
+export interface UpcomingBuy {
+  id: number;
+  scope: LedgerScope;
+  title: string;
+  repeat: Repeat;
+  amount: number;
+  nextDate: string;
+  /** Tổng các lần mua trong 12 tháng sau hôm nay. */
+  withinYear: number;
+}
+
+/** Ngày mua kế tiếp sau hôm nay. Ngày giao dịch ở tương lai thì chính là lần đó. */
+export function nextBuyDate(anchor: string, repeat: Repeat, today: string): string {
+  if (!isIsoDate(anchor) || !isIsoDate(today)) return anchor;
+  if (anchor > today) return anchor;
+  const unit = repeat === "year" ? 12 : 1;
+  const [ay, am] = anchor.split("-").map(Number);
+  const [ty, tm] = today.split("-").map(Number);
+  let step = Math.max(1, Math.floor(((ty - ay) * 12 + (tm - am)) / unit));
+  for (let extra = 0; extra < 3; extra += 1) {
+    const date = addIsoMonths(anchor, step * unit);
+    if (date > today) return date;
+    step += 1;
+  }
+  return addIsoMonths(anchor, step * unit);
+}
+
+/** Các khoản chi đã bật mua lại, gần nhất trước. */
+export function upcomingRepurchases(transactions: Transaction[], today: string): UpcomingBuy[] {
+  if (!isIsoDate(today)) return [];
+  const end = addIsoMonths(today, 12);
+  const items: UpcomingBuy[] = [];
+  for (const tx of transactions) {
+    if (tx.type !== "x" || (tx.repeat !== "month" && tx.repeat !== "year") || !isIsoDate(tx.date)) continue;
+    const nextDate = nextBuyDate(tx.date, tx.repeat, today);
+    const unit = tx.repeat === "year" ? 12 : 1;
+    let withinYear = 0;
+    for (let step = 0; step < 600; step += 1) {
+      const date = addIsoMonths(tx.date, step * unit);
+      if (date > end) break;
+      if (date > today) withinYear += tx.amount;
+    }
+    items.push({
+      id: tx.id,
+      scope: tx.scope,
+      title: buyTitle(tx),
+      repeat: tx.repeat,
+      amount: tx.amount,
+      nextDate,
+      withinYear,
+    });
+  }
+  items.sort((a, b) => a.nextDate.localeCompare(b.nextDate) || a.title.localeCompare(b.title, "vi"));
+  return items;
+}
+
+function buyTitle(tx: Transaction): string {
+  const place = [tx.category, tx.sub].filter(Boolean).join(" › ");
+  const note = tx.note?.trim() ?? "";
+  if (note && place) return `${note} · ${place}`;
+  return note || place || "Khoản chi";
+}
+
+function addIsoMonths(iso: string, months: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const total = year * 12 + (month - 1) + months;
+  const nextYear = Math.floor(total / 12);
+  const nextMonth = total % 12;
+  const lastDay = new Date(nextYear, nextMonth + 1, 0).getDate();
+  const nextDay = Math.min(day, lastDay);
+  return `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}-${String(nextDay).padStart(2, "0")}`;
 }
 
 export function backupAgeDays(lastBackup: string | undefined, today: string): number | null {

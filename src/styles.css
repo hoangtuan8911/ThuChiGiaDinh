@@ -412,6 +412,10 @@ input[type="month"]::-webkit-date-and-time-value {
   font-weight: 700;
 }
 .split-toggle.on { border-color: var(--thu); background: var(--thu-bg); color: var(--thu); }
+.split-toggle.on.buy { border-color: var(--chi); background: var(--chi-bg); color: var(--chi); }
+.buy-again { margin: 14px 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--bd); }
+.buy-again h4 { margin: 0 0 4px; font-size: 16px; }
+.buy-total { margin: 10px 0 0; font-weight: 700; }
 .share { margin-top: 10px; padding: 10px; border-radius: 12px; border: 1px solid var(--bd); background: var(--bg); }
 .share.family { border-color: #166534; }
 .share.personal { border-color: #c2410c; }
