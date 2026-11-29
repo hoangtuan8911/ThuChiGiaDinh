@@ -39,6 +39,7 @@ import { normalize } from "./migrate";
 import { ReportSheet } from "./report";
 import { SOURCE } from "./source";
 import { storageNotice } from "./browserNotice";
+import { openingSwipe, swipeEdge, type ScreenEdge } from "./edge";
 import { currentRevision, loadAppData, loadMirror, loadUndo, mirrorCurrent, rememberRevision, saveAppData, saveUndo } from "./storage";
 import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type ReportScope, type Tone, type Transaction, type TxType } from "./types";
 
@@ -48,6 +49,7 @@ const BUILD_TIME = __BUILD_TIME__;
 
 const HELP: { title: string; body: string }[] = [
   { title: "Hai sổ", body: "Nút Gia đình và Cá nhân nằm ở cuối màn hình và đi theo khi cuộn. Gia đình là nền sáng, Cá nhân là nền tối. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ." },
+  { title: "Mở menu", body: "Vuốt từ mép trái hoặc mép phải của màn hình vào trong. Menu trượt ra từ đúng phía vừa vuốt, kể cả khi đang cuộn xuống dưới. Nút ☰ Menu ở đầu trang vẫn dùng được." },
   { title: "Nhập liệu ngay trên trang chủ", body: "Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr." },
   { title: "Chia lương", body: "Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó." },
   { title: "Sửa, xóa, sắp xếp", body: "Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch để đưa lên form. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước." },
@@ -78,7 +80,7 @@ type Dialog =
   | { kind: "report" }
   | { kind: "pdf" }
   | { kind: "help" }
-  | { kind: "menu" }
+  | { kind: "menu"; side?: ScreenEdge }
   | { kind: "totals" }
   | { kind: "balances" }
   | { kind: "source" }
@@ -128,6 +130,75 @@ export function App() {
   const [cloudFailed, setCloudFailed] = useState(false);
   const [syncedAt, setSyncedAt] = useState<string | null>(() => readStamp());
   const cloudBusy = useRef(false);
+  const dialogsRef = useRef(dialogs);
+  dialogsRef.current = dialogs;
+
+  useEffect(() => {
+    let tracking: { x: number; y: number; side: ScreenEdge } | null = null;
+    let swallowClick = false;
+    let swallowTimer = 0;
+
+    function onStart(event: TouchEvent) {
+      if (event.touches.length !== 1 || dialogsRef.current.length > 0) {
+        tracking = null;
+        return;
+      }
+      const touch = event.touches[0];
+      const side = swipeEdge(touch.clientX, window.innerWidth);
+      if (!side || (event.target instanceof Element && event.target.closest("input, textarea, select, button, a"))) {
+        tracking = null;
+        return;
+      }
+      tracking = { x: touch.clientX, y: touch.clientY, side };
+    }
+
+    function onMove(event: TouchEvent) {
+      if (!tracking || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const dx = touch.clientX - tracking.x;
+      const dy = touch.clientY - tracking.y;
+      const inward = tracking.side === "left" ? dx : -dx;
+      if (inward > 12 && Math.abs(dx) > Math.abs(dy)) event.preventDefault();
+      const side = openingSwipe({
+        startX: tracking.x,
+        startY: tracking.y,
+        x: touch.clientX,
+        y: touch.clientY,
+        width: window.innerWidth,
+      });
+      if (!side) return;
+      tracking = null;
+      swallowClick = true;
+      window.clearTimeout(swallowTimer);
+      swallowTimer = window.setTimeout(() => { swallowClick = false; }, 350);
+      setDialogs((list) => (list.length > 0 ? list : [...list, { kind: "menu", side }]));
+    }
+
+    function onEnd() {
+      tracking = null;
+    }
+
+    function onClick(event: MouseEvent) {
+      if (!swallowClick) return;
+      swallowClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+
+    window.addEventListener("touchstart", onStart, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: false });
+    window.addEventListener("touchend", onEnd);
+    window.addEventListener("touchcancel", onEnd);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("touchstart", onStart);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onEnd);
+      window.removeEventListener("touchcancel", onEnd);
+      window.removeEventListener("click", onClick, true);
+      window.clearTimeout(swallowTimer);
+    };
+  }, []);
 
   function commit(next: AppData) {
     dataRef.current = next;
@@ -560,7 +631,7 @@ export function App() {
       <header>
         <div className="top">
           <h1 onClick={onTitle}>💰 Thu Chi Gia Đình</h1>
-          <button type="button" className="menu-btn" aria-haspopup="dialog" onClick={() => push({ kind: "menu" })}>☰ Menu</button>
+          <button type="button" className="menu-btn" aria-haspopup="dialog" onClick={() => push({ kind: "menu", side: "right" })}>☰ Menu</button>
         </div>
         <input ref={fileRef} className="hidden" type="file" accept="application/json,.json" onChange={(event) => void onRestoreFile(event)} />
         <button type="button" className={`cloud-line ${cloudLine.mode}`} onClick={onCloudLine}>
@@ -851,6 +922,7 @@ export function App() {
       {dialogs.map((dialog, index) => dialog.kind === "menu" ? (
         <MenuDrawer
           key={index}
+          side={dialog.side ?? "right"}
           onClose={pop}
           onPick={(next) => { pop(); push(next); }}
           onBackup={() => { pop(); void backup(); }}
@@ -1062,7 +1134,8 @@ function Fold({ label, income, expense, open, onToggle, children }: {
   );
 }
 
-function MenuDrawer({ onClose, onPick, onBackup, onRestore, onReset }: {
+function MenuDrawer({ side = "right", onClose, onPick, onBackup, onRestore, onReset }: {
+  side?: ScreenEdge;
   onClose: () => void;
   onPick: (dialog: Dialog) => void;
   onBackup: () => void;
@@ -1072,6 +1145,8 @@ function MenuDrawer({ onClose, onPick, onBackup, onRestore, onReset }: {
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(onClose);
   const done = useRef(false);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const blockClick = useRef(false);
   closeRef.current = onClose;
 
   useEffect(() => {
@@ -1102,12 +1177,34 @@ function MenuDrawer({ onClose, onPick, onBackup, onRestore, onReset }: {
   }, [closing]);
 
   return (
-    <div className={closing ? "drawer-bg closing" : "drawer-bg"} onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
+    <div className={`drawer-bg ${side}${closing ? " closing" : ""}`} onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
       <div
         className="drawer"
         role="dialog"
         aria-label="Menu"
-        onAnimationEnd={(event) => { if (closing && event.animationName === "drawer-out") finish(); }}
+        onAnimationEnd={(event) => { if (closing && event.animationName.startsWith("drawer-out")) finish(); }}
+        onTouchStart={(event) => {
+          const touch = event.changedTouches[0];
+          drag.current = { x: touch.clientX, y: touch.clientY };
+        }}
+        onTouchEnd={(event) => {
+          const start = drag.current;
+          drag.current = null;
+          if (!start) return;
+          const touch = event.changedTouches[0];
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          if (Math.abs(dx) < 16) return;
+          blockClick.current = true;
+          if (Math.abs(dx) < 56 || Math.abs(dy) > Math.abs(dx)) return;
+          if ((side === "left" && dx < 0) || (side === "right" && dx > 0)) requestClose();
+        }}
+        onClickCapture={(event) => {
+          if (!blockClick.current) return;
+          blockClick.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
       >
         <MenuSheet onClose={requestClose} onPick={onPick} onBackup={onBackup} onRestore={onRestore} onReset={onReset} />
       </div>

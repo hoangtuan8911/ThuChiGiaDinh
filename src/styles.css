@@ -315,9 +315,10 @@ button.row { font-size: 15px; font-weight: 400; border-top: 0; border-left: 0; b
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
   display: flex;
-  justify-content: flex-end;
   z-index: 9;
 }
+.drawer-bg.left { justify-content: flex-start; }
+.drawer-bg.right { justify-content: flex-end; }
 .drawer {
   width: min(320px, 86vw);
   height: 100%;
@@ -326,9 +327,14 @@ button.row { font-size: 15px; font-weight: 400; border-top: 0; border-left: 0; b
   color: var(--tx);
   padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
   box-shadow: -12px 0 28px rgba(15, 23, 42, 0.2);
-  animation: drawer-in 0.22s ease;
+  animation: drawer-in-right 0.22s ease;
 }
-.drawer-bg.closing .drawer { animation: drawer-out 0.18s ease forwards; }
+.drawer-bg.left .drawer {
+  animation-name: drawer-in-left;
+  box-shadow: 12px 0 28px rgba(15, 23, 42, 0.2);
+}
+.drawer-bg.right.closing .drawer { animation: drawer-out-right 0.18s ease forwards; }
+.drawer-bg.left.closing .drawer { animation: drawer-out-left 0.18s ease forwards; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .drawer-head h3 { margin: 0; }
 .drawer-x {
@@ -341,8 +347,10 @@ button.row { font-size: 15px; font-weight: 400; border-top: 0; border-left: 0; b
   font-size: 18px;
   font-weight: 700;
 }
-@keyframes drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
-@keyframes drawer-out { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes drawer-in-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes drawer-out-right { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes drawer-in-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes drawer-out-left { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) {
   .drawer, .drawer-bg.closing .drawer { animation: none; }
 }
