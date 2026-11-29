@@ -9,7 +9,9 @@ import {
   monthTotals,
   moveWithinDay,
   nextBuyDate,
+  parseRepeat,
   recentAmounts,
+  repeatLabel,
   type AccountSnapshot,
 } from "./calc";
 import { freshData } from "./defaults";
@@ -51,7 +53,7 @@ const BUILD_TIME = __BUILD_TIME__;
 const HELP: { title: string; body: string }[] = [
   { title: "Hai sổ", body: "Nút Gia đình và Cá nhân nằm ở cuối màn hình và đi theo khi cuộn. Gia đình là nền sáng, Cá nhân là nền tối. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ." },
   { title: "Mở menu", body: "Vuốt từ mép trái hoặc mép phải của màn hình vào trong. Menu trượt ra từ đúng phía vừa vuốt, kể cả khi đang cuộn xuống dưới. Nút ☰ Menu ở đầu trang vẫn dùng được." },
-  { title: "Sẽ mua lại", body: "Trên khoản chi, bật Sẽ mua lại rồi chọn mỗi tháng hoặc mỗi năm. Không bắt buộc. Khoản cũ bấm vào để sửa và bật cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần." },
+  { title: "Sẽ mua lại", body: "Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần." },
   { title: "Nhập liệu ngay trên trang chủ", body: "Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr." },
   { title: "Chia lương", body: "Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó." },
   { title: "Sửa, xóa, sắp xếp", body: "Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch để đưa lên form. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước." },
@@ -113,7 +115,7 @@ export function App() {
   const [accountId, setAccountId] = useState("");
   const [toAccountId, setToAccountId] = useState("");
   const [note, setNote] = useState("");
-  const [repeat, setRepeat] = useState<Repeat | "">("");
+  const [repeat, setRepeat] = useState<Repeat | null>(null);
   const [split, setSplit] = useState(false);
   const [familyAmount, setFamilyAmount] = useState("");
   const [personalAmount, setPersonalAmount] = useState("");
@@ -402,7 +404,7 @@ export function App() {
     setAmount("");
     setDate(todayISO());
     setNote("");
-    setRepeat("");
+    setRepeat(null);
     const names = nextType === "p" ? [] : listOf(book, nextScope, nextType === "t" ? "income" : "expense").map((item) => item.name);
     setCategory(names[0] ?? "");
     setSub("");
@@ -436,7 +438,7 @@ export function App() {
     setAccountId(tx.accountId);
     setToAccountId(tx.toAccountId || "");
     setNote(tx.note ?? "");
-    setRepeat(tx.type === "x" && (tx.repeat === "month" || tx.repeat === "year") ? tx.repeat : "");
+    setRepeat(tx.type === "x" ? parseRepeat(tx.repeat) ?? null : null);
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -479,7 +481,7 @@ export function App() {
       toAccountId,
       note,
       scope,
-      repeat: type === "x" ? repeat : "",
+      repeat: type === "x" ? repeat : null,
     });
     if (!result.ok) {
       push({ kind: "msg", text: result.error });
@@ -789,17 +791,30 @@ export function App() {
           <input value={note} onChange={(event) => setNote(event.target.value)} />
           {type === "x" && (
             <>
-              <button type="button" className={repeat ? "split-toggle on buy" : "split-toggle"} onClick={() => setRepeat(repeat ? "" : "month")}>
+              <button type="button" className={repeat ? "split-toggle on buy" : "split-toggle"} onClick={() => setRepeat(repeat ? null : { every: 1, unit: "month" })}>
                 {repeat ? "Sẽ mua lại" : "Sẽ mua lại (không bắt buộc)"}
               </button>
               {repeat && (
                 <>
-                  <div className="seg">
-                    <button type="button" className={repeat === "month" ? "on x" : ""} onClick={() => setRepeat("month")}>Mỗi tháng</button>
-                    <button type="button" className={repeat === "year" ? "on x" : ""} onClick={() => setRepeat("year")}>Mỗi năm</button>
+                  <label htmlFor="repeat-every">Bao lâu một lần</label>
+                  <div className="repeat-row">
+                    <select
+                      id="repeat-every"
+                      aria-label="Số"
+                      value={repeat.every}
+                      onChange={(event) => setRepeat({ ...repeat, every: Number(event.target.value) })}
+                    >
+                      {Array.from({ length: repeat.unit === "year" ? 5 : 11 }, (_, index) => index + 1).map((count) => (
+                        <option key={count} value={count}>{count}</option>
+                      ))}
+                    </select>
+                    <div className="seg">
+                      <button type="button" className={repeat.unit === "month" ? "on x" : ""} onClick={() => setRepeat({ unit: "month", every: Math.min(repeat.every, 11) })}>Tháng</button>
+                      <button type="button" className={repeat.unit === "year" ? "on x" : ""} onClick={() => setRepeat({ unit: "year", every: Math.min(repeat.every, 5) })}>Năm</button>
+                    </div>
                   </div>
                   {/^\d{4}-\d{2}-\d{2}$/.test(date) && (
-                    <small className="hint">Lần tới {formatFullDay(nextBuyDate(date, repeat, todayISO()))}. Chưa ghi thêm giao dịch.</small>
+                    <small className="hint">{repeatLabel(repeat)}. Lần tới {formatFullDay(nextBuyDate(date, repeat, todayISO()))}. Chưa ghi thêm giao dịch.</small>
                   )}
                 </>
               )}
@@ -922,7 +937,7 @@ export function App() {
                         {formatDay(tx.date)} · {accountName(data, tx.accountId)}
                         {tx.type === "p" ? ` → ${accountName(data, tx.toAccountId)}` : ""}
                         {tx.note ? ` · ${tx.note}` : ""}
-                        {tx.repeat === "month" ? " · Mỗi tháng" : tx.repeat === "year" ? " · Mỗi năm" : ""}
+                        {tx.repeat ? ` · ${repeatLabel(tx.repeat)}` : ""}
                       </small>
                       <button type="button" className="jump" onClick={(event) => { event.stopPropagation(); moveScope(tx.id); }}>
                         Chuyển sang {scope === "family" ? "Cá nhân" : "Gia đình"}

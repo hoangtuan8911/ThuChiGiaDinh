@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, backupAgeDays, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, recentAmounts, screenOrder, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, backupAgeDays, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, recentAmounts, screenOrder, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
 import { bumpAmount, editAmount, formatAmountTyping, parseAmount } from "./money";
@@ -394,43 +394,65 @@ describe("hai sổ", () => {
 });
 
 describe("sẽ mua lại", () => {
-  it("tháng và năm tính lần tới rồi cộng 12 tháng", () => {
+  it("vài tháng hoặc vài năm một lần", () => {
     const rows = [
-      tx({ id: 1, type: "x", date: "2026-01-15", amount: 200_000, accountId: "a1", category: "Nhà cửa", sub: "Internet", note: "Wifi", repeat: "month", scope: "family" }),
-      tx({ id: 2, type: "x", date: "2024-03-01", amount: 1_200_000, accountId: "a1", category: "Sức khỏe", sub: "Bảo hiểm y tế", note: "", repeat: "year", scope: "personal" }),
+      tx({ id: 1, type: "x", date: "2026-01-15", amount: 200_000, accountId: "a1", category: "Nhà cửa", sub: "Internet", note: "Wifi", repeat: { every: 3, unit: "month" }, scope: "family" }),
+      tx({ id: 2, type: "x", date: "2024-03-01", amount: 1_200_000, accountId: "a1", category: "Sức khỏe", sub: "Bảo hiểm y tế", note: "", repeat: { every: 2, unit: "year" }, scope: "personal" }),
       tx({ id: 3, type: "x", date: "2026-11-01", amount: 50_000, accountId: "a1" }),
-      tx({ id: 4, type: "t", date: "2026-11-01", amount: 9_000_000, accountId: "a1", category: "Lương", repeat: "month" }),
+      tx({ id: 4, type: "t", date: "2026-11-01", amount: 9_000_000, accountId: "a1", category: "Lương" }),
     ];
-    expect(nextBuyDate("2026-01-31", "month", "2026-01-31")).toBe("2026-02-28");
-    expect(nextBuyDate("2026-01-31", "month", "2026-03-31")).toBe("2026-04-30");
-    expect(nextBuyDate("2024-02-29", "year", "2026-11-29")).toBe("2027-02-28");
+    expect(nextBuyDate("2026-01-31", { every: 1, unit: "month" }, "2026-01-31")).toBe("2026-02-28");
+    expect(nextBuyDate("2026-01-31", { every: 1, unit: "month" }, "2026-03-31")).toBe("2026-04-30");
+    expect(nextBuyDate("2024-02-29", { every: 1, unit: "year" }, "2026-11-29")).toBe("2027-02-28");
     const upcoming = upcomingRepurchases(rows, "2026-11-29");
-    expect(upcoming.map((item) => item.title)).toEqual(["Wifi · Nhà cửa › Internet", "Sức khỏe › Bảo hiểm y tế"]);
-    expect(upcoming[0]).toMatchObject({ nextDate: "2026-12-15", withinYear: 200_000 * 12, scope: "family" });
-    expect(upcoming[1]).toMatchObject({ nextDate: "2027-03-01", withinYear: 1_200_000, scope: "personal" });
+    expect(upcoming.map((item) => [item.title, item.nextDate, item.withinYear])).toEqual([
+      ["Wifi · Nhà cửa › Internet", "2027-01-15", 200_000 * 4],
+      ["Sức khỏe › Bảo hiểm y tế", "2028-03-01", 0],
+    ]);
+    expect(upcoming[0]?.scope).toBe("family");
+    expect(upcoming[1]?.scope).toBe("personal");
   });
 
-  it("ngày ở tương lai là lần mua đó, mua hôm nay thì lần tới là kỳ sau", () => {
+  it("ngày ở tương lai là lần mua đó", () => {
     const rows = [
-      tx({ id: 1, type: "x", date: "2026-12-20", amount: 80_000, accountId: "a1", repeat: "month" }),
-      tx({ id: 2, type: "x", date: "2026-11-29", amount: 90_000, accountId: "a1", repeat: "year" }),
+      tx({ id: 1, type: "x", date: "2026-12-20", amount: 80_000, accountId: "a1", repeat: { every: 3, unit: "month" } }),
+      tx({ id: 2, type: "x", date: "2026-11-29", amount: 90_000, accountId: "a1", repeat: { every: 2, unit: "year" } }),
     ];
     const upcoming = upcomingRepurchases(rows, "2026-11-29");
-    expect(upcoming[0]).toMatchObject({ nextDate: "2026-12-20", withinYear: 80_000 * 12 });
-    expect(upcoming[1]).toMatchObject({ nextDate: "2027-11-29", withinYear: 90_000 });
+    expect(upcoming[0]).toMatchObject({ nextDate: "2026-12-20", withinYear: 80_000 * 4 });
+    expect(upcoming[1]).toMatchObject({ nextDate: "2028-11-29", withinYear: 0 });
+  });
+
+  it("giới hạn 11 tháng và 5 năm, đọc cả bản cũ", () => {
+    expect(parseRepeat("month")).toEqual({ every: 1, unit: "month" });
+    expect(parseRepeat("year")).toEqual({ every: 1, unit: "year" });
+    expect(parseRepeat({ every: 20, unit: "month" })).toEqual({ every: 11, unit: "month" });
+    expect(parseRepeat({ every: 9, unit: "year" })).toEqual({ every: 5, unit: "year" });
+    expect(parseRepeat({ every: 0, unit: "month" })).toBeUndefined();
+    expect(parseRepeat("tuần")).toBeUndefined();
   });
 
   it("sửa khoản cũ để bật rồi tắt", () => {
     let data = freshData();
     data = must(saveTransaction(data, { type: "x", amountText: "200000", date: "2026-11-01", category: "Nhà cửa", sub: "Internet", accountId: "a1", toAccountId: "", note: "Wifi", scope: "family" }));
     const id = data.transactions[0]?.id ?? 0;
-    data = must(saveTransaction(data, { id, type: "x", amountText: "200000", date: "2026-11-01", category: "Nhà cửa", sub: "Internet", accountId: "a1", toAccountId: "", note: "Wifi", scope: "family", repeat: "year" }));
-    expect(data.transactions[0]?.repeat).toBe("year");
-    data = must(saveTransaction(data, { id, type: "x", amountText: "200000", date: "2026-11-01", category: "Nhà cửa", sub: "Internet", accountId: "a1", toAccountId: "", note: "Wifi", scope: "family", repeat: "" }));
+    data = must(saveTransaction(data, { id, type: "x", amountText: "200000", date: "2026-11-01", category: "Nhà cửa", sub: "Internet", accountId: "a1", toAccountId: "", note: "Wifi", scope: "family", repeat: { every: 2, unit: "year" } }));
+    expect(data.transactions[0]?.repeat).toEqual({ every: 2, unit: "year" });
+    data = must(saveTransaction(data, { id, type: "x", amountText: "200000", date: "2026-11-01", category: "Nhà cửa", sub: "Internet", accountId: "a1", toAccountId: "", note: "Wifi", scope: "family", repeat: { every: 9, unit: "year" } }));
+    expect(data.transactions[0]?.repeat).toEqual({ every: 5, unit: "year" });
+    data = must(saveTransaction(data, { id, type: "x", amountText: "200000", date: "2026-11-01", category: "Nhà cửa", sub: "Internet", accountId: "a1", toAccountId: "", note: "Wifi", scope: "family", repeat: null }));
     expect(data.transactions[0]?.repeat).toBeUndefined();
-    const restored = normalize({ ...data, transactions: [{ ...data.transactions[0], repeat: "month" }, { ...data.transactions[0], id: 9, repeat: "tuần" }] });
-    expect(restored?.transactions.find((item) => item.id === id)?.repeat).toBe("month");
-    expect(restored?.transactions.find((item) => item.id === 9)?.repeat).toBeUndefined();
+    const restored = normalize({
+      ...data,
+      transactions: [
+        { ...data.transactions[0], repeat: "month" },
+        { ...data.transactions[0], id: 9, repeat: { every: 4, unit: "month" } },
+        { ...data.transactions[0], id: 10, repeat: "tuần" },
+      ],
+    });
+    expect(restored?.transactions.find((item) => item.id === id)?.repeat).toEqual({ every: 1, unit: "month" });
+    expect(restored?.transactions.find((item) => item.id === 9)?.repeat).toEqual({ every: 4, unit: "month" });
+    expect(restored?.transactions.find((item) => item.id === 10)?.repeat).toBeUndefined();
   });
 });
 

@@ -1,7 +1,11 @@
 export type AccountKind = "bank" | "ew" | "cash" | "cr";
 export type TxType = "t" | "x" | "p";
-/** Khoản chi sẽ mua lại. Thiếu nghĩa là không nhắc. */
-export type Repeat = "month" | "year";
+/** Khoản chi sẽ mua lại sau một số tháng hoặc năm. */
+export type RepeatUnit = "month" | "year";
+export interface Repeat {
+  every: number;
+  unit: RepeatUnit;
+}
 export type Flow = "income" | "expense";
 export type LedgerScope = "family" | "personal";
 /** Dùng cho Báo cáo và Xuất PDF: thêm "all" để xem tổng cả hai sổ cộng lại. */
@@ -46,7 +50,7 @@ export interface Transaction {
   /** Thứ tự trong cùng ngày. Thiếu thì lấy id. Số lớn hơn hiện phía trên. */
   order?: number;
   scope: LedgerScope;
-  /** Chỉ khoản chi. Tháng hoặc năm, tính từ ngày giao dịch. */
+  /** Chỉ khoản chi. Ví dụ 3 tháng/lần hoặc 2 năm/lần, tính từ ngày giao dịch. */
   repeat?: Repeat;
 }
 

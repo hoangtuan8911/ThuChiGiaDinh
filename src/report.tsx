@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { daySeries, monthSeries, upcomingRepurchases, type MonthPoint } from "./calc";
+import { daySeries, monthSeries, repeatLabel, upcomingRepurchases, type MonthPoint } from "./calc";
 import { formatFullDay, formatVnd, monthLabel, shiftMonth } from "./money";
 import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type LedgerScope, type ReportScope, type Transaction } from "./types";
 
@@ -181,7 +181,7 @@ function BuyAgain({ transactions, today, showScope }: { transactions: Transactio
                 <div className="l">
                   <b>{item.title}</b>
                   <small>
-                    {item.repeat === "month" ? "Mỗi tháng" : "Mỗi năm"}
+                    {repeatLabel(item.repeat)}
                     {" · Lần tới "}
                     {formatFullDay(item.nextDate)}
                     {showScope ? ` · ${SCOPE_LABEL[item.scope]}` : ""}

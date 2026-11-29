@@ -362,11 +362,34 @@ export interface UpcomingBuy {
   withinYear: number;
 }
 
+const REPEAT_MAX: Record<Repeat["unit"], number> = { month: 11, year: 5 };
+
+/** Đọc chu kỳ. `"month"` / `"year"` cũ thành 1 lần. Vượt tối đa thì hạ xuống 11 tháng hoặc 5 năm. */
+export function parseRepeat(value: unknown): Repeat | undefined {
+  if (value === "month") return { every: 1, unit: "month" };
+  if (value === "year") return { every: 1, unit: "year" };
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as { every?: unknown; unit?: unknown };
+  const unit = record.unit === "year" ? "year" : record.unit === "month" ? "month" : undefined;
+  if (!unit) return undefined;
+  const every = typeof record.every === "number" ? record.every : typeof record.every === "string" ? Number(record.every) : NaN;
+  if (!Number.isInteger(every) || every < 1) return undefined;
+  return { every: Math.min(every, REPEAT_MAX[unit]), unit };
+}
+
+export function repeatLabel(repeat: Repeat): string {
+  return `${repeat.every} ${repeat.unit === "year" ? "năm" : "tháng"}/lần`;
+}
+
+export function repeatMonths(repeat: Repeat): number {
+  return repeat.unit === "year" ? repeat.every * 12 : repeat.every;
+}
+
 /** Ngày mua kế tiếp sau hôm nay. Ngày giao dịch ở tương lai thì chính là lần đó. */
 export function nextBuyDate(anchor: string, repeat: Repeat, today: string): string {
   if (!isIsoDate(anchor) || !isIsoDate(today)) return anchor;
   if (anchor > today) return anchor;
-  const unit = repeat === "year" ? 12 : 1;
+  const unit = repeatMonths(repeat);
   const [ay, am] = anchor.split("-").map(Number);
   const [ty, tm] = today.split("-").map(Number);
   let step = Math.max(1, Math.floor(((ty - ay) * 12 + (tm - am)) / unit));
@@ -384,9 +407,10 @@ export function upcomingRepurchases(transactions: Transaction[], today: string):
   const end = addIsoMonths(today, 12);
   const items: UpcomingBuy[] = [];
   for (const tx of transactions) {
-    if (tx.type !== "x" || (tx.repeat !== "month" && tx.repeat !== "year") || !isIsoDate(tx.date)) continue;
-    const nextDate = nextBuyDate(tx.date, tx.repeat, today);
-    const unit = tx.repeat === "year" ? 12 : 1;
+    const repeat = tx.type === "x" ? parseRepeat(tx.repeat) : undefined;
+    if (!repeat || !isIsoDate(tx.date)) continue;
+    const nextDate = nextBuyDate(tx.date, repeat, today);
+    const unit = repeatMonths(repeat);
     let withinYear = 0;
     for (let step = 0; step < 600; step += 1) {
       const date = addIsoMonths(tx.date, step * unit);
@@ -397,7 +421,7 @@ export function upcomingRepurchases(transactions: Transaction[], today: string):
       id: tx.id,
       scope: tx.scope,
       title: buyTitle(tx),
-      repeat: tx.repeat,
+      repeat,
       amount: tx.amount,
       nextDate,
       withinYear,
