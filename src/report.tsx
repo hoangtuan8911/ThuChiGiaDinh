@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { daySeries, monthSeries, repeatLabel, upcomingRepurchases, type MonthPoint } from "./calc";
-import { formatFullDay, formatVnd, monthLabel, shiftMonth } from "./money";
+import { formatDay, formatFullDay, formatVnd, monthLabel, monthRangeLabel, shiftMonth } from "./money";
 import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type LedgerScope, type ReportScope, type Transaction } from "./types";
 
 type Mode = "month" | "range";
@@ -35,21 +35,23 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
         <button type="button" className={mode === "range" ? "on p" : ""} onClick={() => setMode("range")}>Theo khoảng</button>
       </div>
       <small className="hint">
-        {scope === "all" ? "Đang xem tổng cả hai sổ." : `Đang xem sổ ${REPORT_SCOPE_LABEL[scope].toLowerCase()}.`} Chuyển khoản không tính là thu hay chi. Cột xanh là thu, cột đỏ là chi.
+        {scope === "all" ? "Đang xem tổng cả hai sổ." : `Đang xem sổ ${REPORT_SCOPE_LABEL[scope].toLowerCase()}.`}
+        {scope !== "personal" ? ` Gia đình tính từ ngày 25 tháng trước đến ngày 24${scope === "family" ? ` (${monthRangeLabel(dayMonth)})` : ""}.` : ""}
+        {" "}Chuyển khoản không tính là thu hay chi. Cột xanh là thu, cột đỏ là chi.
       </small>
       <BuyAgain transactions={scoped} today={today} showScope={scope === "all"} />
       {mode === "month" ? (
-        <MonthDays transactions={scoped} month={dayMonth} today={today} onMonth={setDayMonth} />
+        <MonthDays transactions={scoped} month={dayMonth} today={today} scope={scope} onMonth={setDayMonth} />
       ) : (
-        <MonthRange transactions={scoped} endMonth={endMonth} from={from} to={to} onFrom={setFrom} onTo={setTo} />
+        <MonthRange transactions={scoped} endMonth={endMonth} from={from} to={to} scope={scope} onFrom={setFrom} onTo={setTo} />
       )}
       <div className="btns"><button type="button" className="b1" onClick={onClose}>Đóng</button></div>
     </>
   );
 }
 
-function MonthDays({ transactions, month, today, onMonth }: { transactions: Transaction[]; month: string; today: string; onMonth: (month: string) => void }) {
-  const points = daySeries(transactions, month);
+function MonthDays({ transactions, month, today, scope, onMonth }: { transactions: Transaction[]; month: string; today: string; scope: ReportScope; onMonth: (month: string) => void }) {
+  const points = daySeries(transactions, month, scope);
   const active = points.filter((point) => point.income > 0 || point.expense > 0);
   const income = points.reduce((sum, point) => sum + point.income, 0);
   const expense = points.reduce((sum, point) => sum + point.expense, 0);
@@ -67,10 +69,10 @@ function MonthDays({ transactions, month, today, onMonth }: { transactions: Tran
       ) : (
         <>
           <ColumnChart
-            width={28}
+            width={scope === "personal" ? 28 : 40}
             items={points.map((point) => ({
               key: point.date,
-              label: String(Number(point.date.slice(8, 10))),
+              label: scope === "personal" ? String(Number(point.date.slice(8, 10))) : formatDay(point.date),
               income: point.income,
               expense: point.expense,
               current: point.date === today,
@@ -87,7 +89,7 @@ function MonthDays({ transactions, month, today, onMonth }: { transactions: Tran
           <div className="list gap">
             {active.length === 0 && <div className="empty">Chưa có thu chi trong tháng này.</div>}
             {active.map((point) => (
-              <AmountRow key={point.date} title={dayName(point.date)} left={point.left} income={point.income} expense={point.expense} />
+              <AmountRow key={point.date} title={scope === "personal" ? dayName(point.date) : formatFullDay(point.date)} left={point.left} income={point.income} expense={point.expense} />
             ))}
           </div>
         </>
@@ -96,8 +98,8 @@ function MonthDays({ transactions, month, today, onMonth }: { transactions: Tran
   );
 }
 
-function MonthRange({ transactions, endMonth, from, to, onFrom, onTo }: { transactions: Transaction[]; endMonth: string; from: string; to: string; onFrom: (value: string) => void; onTo: (value: string) => void }) {
-  const { points, truncated } = monthSeries(transactions, from, to);
+function MonthRange({ transactions, endMonth, from, to, scope, onFrom, onTo }: { transactions: Transaction[]; endMonth: string; from: string; to: string; scope: ReportScope; onFrom: (value: string) => void; onTo: (value: string) => void }) {
+  const { points, truncated } = monthSeries(transactions, from, to, scope);
   const income = points.reduce((sum, point) => sum + point.income, 0);
   const expense = points.reduce((sum, point) => sum + point.expense, 0);
   const multiYear = new Set(points.map((point) => point.month.slice(0, 4))).size > 1;

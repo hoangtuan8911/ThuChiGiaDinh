@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { accountSnapshots, backupAgeDays, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, recentAmounts, screenOrder, searchExpenses, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
-import { bumpAmount, editAmount, formatAmountTyping, parseAmount } from "./money";
+import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, viewingMonth } from "./money";
 import { deleteAccount, moveTransaction, renameCategory, saveAccount, saveBudgets, saveSplitIncome, saveTransaction } from "./mutate";
 import type { AppData, Transaction } from "./types";
 
@@ -197,6 +197,46 @@ describe("số dư và thẻ", () => {
     expect(daySeries(txs, "2024-02")).toHaveLength(29);
     expect(daySeries(txs, "2026-02")).toHaveLength(28);
     expect(daySeries(txs, "không")).toEqual([]);
+  });
+
+  it("sổ gia đình tính từ ngày 25 tháng trước đến ngày 24", () => {
+    const rows = [
+      tx({ id: 1, type: "t", date: "2026-11-25", amount: 20_000_000, accountId: "a1" }),
+      tx({ id: 2, type: "x", date: "2026-12-24", amount: 50_000, accountId: "a1" }),
+      tx({ id: 3, type: "x", date: "2026-12-25", amount: 9_000, accountId: "a1" }),
+      tx({ id: 4, type: "x", date: "2026-11-24", amount: 1_000, accountId: "a1" }),
+      tx({ id: 5, type: "x", date: "2026-12-02", amount: 4_000, accountId: "a1", scope: "personal" }),
+    ];
+    expect(monthRangeLabel("2026-12")).toBe("25/11 – 24/12");
+    expect(ledgerMonthOf("2026-12-02", "family")).toBe("2026-12");
+    expect(ledgerMonthOf("2026-12-25", "family")).toBe("2027-01");
+    expect(ledgerMonthOf("2026-01-24", "family")).toBe("2026-01");
+    expect(ledgerMonthOf("2025-12-25", "family")).toBe("2026-01");
+    expect(ledgerMonthOf("2026-12-25", "personal")).toBe("2026-12");
+    expect(viewingMonth(new Date(2026, 11, 2), "family")).toBe("2026-12");
+    expect(viewingMonth(new Date(2026, 11, 25), "family")).toBe("2027-01");
+    expect(viewingMonth(new Date(2026, 11, 25), "personal")).toBe("2026-12");
+
+    const december = monthTotals(rows, "2026-12", "family");
+    expect(december.income).toBe(20_000_000);
+    expect(december.expense).toBe(50_000);
+    expect(monthTotals(rows, "2026-11", "family").expense).toBe(1_000);
+    expect(monthTotals(rows, "2026-12", "personal").expense).toBe(4_000);
+    expect(monthTotals(rows, "2027-01", "family")).toMatchObject({ income: 0, expense: 9_000 });
+    expect(monthTotals(rows, "2026-12", "all")).toMatchObject({ income: 20_000_000, expense: 54_000 });
+
+    const days = daySeries(rows, "2026-12", "family");
+    expect(days[0]?.date).toBe("2026-11-25");
+    expect(days.at(-1)?.date).toBe("2026-12-24");
+    expect(days).toHaveLength(30);
+    expect(days.find((day) => day.date === "2026-11-25")).toMatchObject({ income: 20_000_000, expense: 0 });
+    expect(daySeries(rows, "2026-03", "family")).toHaveLength(28);
+    expect(daySeries(rows, "2024-03", "family")).toHaveLength(29);
+
+    const listed = screenOrder(rows, "2026-12", "family").map((item) => item.date);
+    expect(listed).toEqual(["2026-12-24", "2026-11-25"]);
+    expect(groupByWeek(rows, "2026-11", "2026-11-26", "family").currentStart).toBeNull();
+    expect(groupByWeek(rows, "2026-12", "2026-12-02", "family").currentStart).toBe("2026-11-30");
   });
 
   it("khoảng dài hơn 4 năm chỉ lấy 48 tháng gần nhất", () => {

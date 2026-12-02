@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import { accountSnapshots, categorySpend, monthTotals, orderOf } from "./calc";
-import { formatFullDay, formatVnd, monthLabel, shiftMonth, todayISO } from "./money";
+import { dateInLedgerMonth, formatFullDay, formatVnd, monthLabel, monthRangeLabel, shiftMonth, todayISO } from "./money";
 import { REPORT_SCOPE_LABEL, type AppData, type ReportScope, type Transaction } from "./types";
 
 const WEEKDAYS = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
@@ -86,14 +86,14 @@ export function buildMonthReport(data: AppData, month: string, scope: ReportScop
   const scoped = scope === "all" ? data.transactions : data.transactions.filter((tx) => tx.scope === scope);
   const monthList = Array.from({ length: count }, (_, index) => shiftMonth(month, index - (count - 1)));
   const slices = monthList.map((pointMonth) => {
-    const totals = monthTotals(scoped, pointMonth);
+    const totals = monthTotals(scoped, pointMonth, scope);
     return {
       month: pointMonth,
       monthText: monthLabel(pointMonth),
       income: totals.income,
       expense: totals.expense,
       left: totals.left,
-      days: daysIn(data, scoped, pointMonth),
+      days: daysIn(data, scoped, pointMonth, scope),
     };
   });
   const income = slices.reduce((sum, slice) => sum + slice.income, 0);
@@ -101,7 +101,7 @@ export function buildMonthReport(data: AppData, month: string, scope: ReportScop
   const ratio = ratioOf(income, expense);
   const trend = Array.from({ length: TREND_MONTHS }, (_, index) => {
     const pointMonth = shiftMonth(month, index - (TREND_MONTHS - 1));
-    const point = monthTotals(scoped, pointMonth);
+    const point = monthTotals(scoped, pointMonth, scope);
     return {
       month: pointMonth,
       label: trendLabel(pointMonth, index),
@@ -313,6 +313,21 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
   useFont(9);
   doc.text(`Ngày xuất ${formatFullDay(todayISO())}`, pageWidth - margin, 21, { align: "right" });
   y = 38;
+
+  const picked = options.scope ?? "family";
+  if (picked !== "personal") {
+    ensure(6);
+    useFont(9);
+    doc.setTextColor(...MUTED);
+    const familyRange = monthRangeLabel(month);
+    const note = picked === "all"
+      ? `Gia đình ${familyRange}. Cá nhân tính từ ngày 1 đến hết tháng.`
+      : report.span > 1
+        ? "Sổ Gia đình: mỗi tháng từ ngày 25 tháng trước đến ngày 24."
+        : `Tháng này ${familyRange}. Lương về ngày 25.`;
+    doc.text(note, margin, y);
+    y += 6;
+  }
 
   if (options.includeBalances) {
     section("Số dư tài khoản");
@@ -602,10 +617,10 @@ function clampSpan(span: number): number {
   return Math.min(DETAIL_MAX, span);
 }
 
-function daysIn(data: AppData, transactions: Transaction[], month: string): ReportDay[] {
+function daysIn(data: AppData, transactions: Transaction[], month: string, scope: ReportScope): ReportDay[] {
   const days = new Map<string, Transaction[]>();
   for (const tx of transactions) {
-    if (!tx.date.startsWith(month)) continue;
+    if (!dateInLedgerMonth(tx.date, month, scope === "all" ? tx.scope : scope)) continue;
     const list = days.get(tx.date) ?? [];
     list.push(tx);
     days.set(tx.date, list);

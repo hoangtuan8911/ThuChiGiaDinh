@@ -1,5 +1,5 @@
 import { PALETTE } from "./defaults";
-import { formatVnd, isIsoDate, shiftMonth } from "./money";
+import { dateInLedgerMonth, formatVnd, isIsoDate, monthBounds, shiftMonth } from "./money";
 import type { Account, AppData, Category, LedgerScope, Repeat, ReportScope, Tone, Transaction, TxType } from "./types";
 
 export interface AccountSnapshot {
@@ -112,36 +112,70 @@ export function monthSpan(from: string, to: string): { months: string[]; truncat
   return { months: months.slice(months.length - MONTH_LIMIT), truncated: true };
 }
 
-export function monthSeries(transactions: Transaction[], from: string, to: string): { points: MonthPoint[]; truncated: boolean } {
+export function monthSeries(transactions: Transaction[], from: string, to: string, scope?: ReportScope): { points: MonthPoint[]; truncated: boolean } {
   const span = monthSpan(from, to);
   const points = span.months.map((month) => {
-    const totals = monthTotals(transactions, month);
+    const totals = monthTotals(transactions, month, scope);
     return { month, income: totals.income, expense: totals.expense, left: totals.left };
   });
   return { points, truncated: span.truncated };
 }
 
 /** Mỗi ngày trong tháng, kể cả ngày không có giao dịch. Chuyển khoản không tính. */
-export function daySeries(transactions: Transaction[], month: string): DayPoint[] {
-  if (!isMonth(month)) return [];
-  const [year, mon] = month.split("-").map(Number);
-  const count = new Date(year, mon, 0).getDate();
+export function daySeries(transactions: Transaction[], month: string, scope?: ReportScope): DayPoint[] {
+  const dates = scope ? datesInMonth(month, scope) : calendarDates(month);
+  if (dates.length === 0) return [];
   const income = new Map<string, number>();
   const expense = new Map<string, number>();
-  const prefix = `${month}-`;
   for (const tx of transactions) {
-    if (!tx.date.startsWith(prefix)) continue;
+    if (!matchesMonth(tx, month, scope)) continue;
     if (tx.type === "t") income.set(tx.date, (income.get(tx.date) ?? 0) + tx.amount);
     else if (tx.type === "x") expense.set(tx.date, (expense.get(tx.date) ?? 0) + tx.amount);
   }
-  const points: DayPoint[] = [];
-  for (let day = 1; day <= count; day += 1) {
-    const date = `${month}-${String(day).padStart(2, "0")}`;
+  return dates.map((date) => {
     const inn = income.get(date) ?? 0;
     const out = expense.get(date) ?? 0;
-    points.push({ date, income: inn, expense: out, left: inn - out });
+    return { date, income: inn, expense: out, left: inn - out };
+  });
+}
+
+function calendarDates(month: string): string[] {
+  if (!isMonth(month)) return [];
+  const [year, mon] = month.split("-").map(Number);
+  const count = new Date(year, mon, 0).getDate();
+  const dates: string[] = [];
+  for (let day = 1; day <= count; day += 1) dates.push(`${month}-${String(day).padStart(2, "0")}`);
+  return dates;
+}
+
+/** Gia đình: 25 tháng trước đến 24. Tổng: từ 25 tháng trước đến hết tháng lịch, vì hai sổ lệch nhau. */
+function datesInMonth(month: string, scope: ReportScope): string[] {
+  if (scope === "all") {
+    const family = monthBounds(month, "family");
+    const personal = monthBounds(month, "personal");
+    if (!family || !personal) return [];
+    return eachDate(family.start, personal.end);
   }
-  return points;
+  const bounds = monthBounds(month, scope);
+  return bounds ? eachDate(bounds.start, bounds.end) : [];
+}
+
+function eachDate(start: string, end: string): string[] {
+  const dates: string[] = [];
+  let cursor = start;
+  let guard = 0;
+  while (cursor <= end && guard < 62) {
+    dates.push(cursor);
+    cursor = addDays(cursor, 1);
+    guard += 1;
+  }
+  return dates;
+}
+
+function matchesMonth(tx: Transaction, month: string, scope?: ReportScope): boolean {
+  if (!scope) return tx.date.startsWith(month);
+  if (scope !== "all" && tx.scope !== scope) return false;
+  return dateInLedgerMonth(tx.date, month, scope === "all" ? tx.scope : scope);
 }
 
 function isMonth(value: string): boolean {
@@ -150,11 +184,11 @@ function isMonth(value: string): boolean {
   return month >= 1 && month <= 12;
 }
 
-export function monthTotals(transactions: Transaction[], month: string): MonthTotals {
+export function monthTotals(transactions: Transaction[], month: string, scope?: ReportScope): MonthTotals {
   let income = 0;
   let expense = 0;
   for (const tx of transactions) {
-    if (!tx.date.startsWith(month)) continue;
+    if (!matchesMonth(tx, month, scope)) continue;
     if (tx.type === "t") income += tx.amount;
     if (tx.type === "x") expense += tx.amount;
   }
@@ -180,7 +214,7 @@ export function categorySpend(data: AppData, month: string, scope: ReportScope =
   const subs = new Map<string, Map<string, number>>();
   let monthExpense = 0;
   for (const tx of data.transactions) {
-    if (tx.type !== "x" || !tx.date.startsWith(month)) continue;
+    if (tx.type !== "x" || !dateInLedgerMonth(tx.date, month, scope === "all" ? tx.scope : scope)) continue;
     if (scope !== "all" && tx.scope !== scope) continue;
     monthExpense += tx.amount;
     totals.set(tx.category, (totals.get(tx.category) ?? 0) + tx.amount);
@@ -231,9 +265,9 @@ function combinedBudgets(data: AppData): Record<string, number> {
   return result;
 }
 
-export function screenOrder(transactions: Transaction[], month?: string): Transaction[] {
+export function screenOrder(transactions: Transaction[], month?: string, scope?: LedgerScope): Transaction[] {
   return transactions
-    .filter((tx) => (month ? tx.date.startsWith(month) : true))
+    .filter((tx) => (month ? matchesMonth(tx, month, scope) : true))
     .sort((a, b) => b.date.localeCompare(a.date) || orderOf(b) - orderOf(a));
 }
 
@@ -264,9 +298,9 @@ export interface WeekBucket {
 }
 
 /** Gom giao dịch trong tháng theo tuần. Tuần đang chứa `today` được thêm vào dù chưa có giao dịch. */
-export function groupByWeek(transactions: Transaction[], month: string, today: string): { buckets: WeekBucket[]; currentStart: string | null } {
+export function groupByWeek(transactions: Transaction[], month: string, today: string, scope?: LedgerScope): { buckets: WeekBucket[]; currentStart: string | null } {
   const buckets = new Map<string, WeekBucket>();
-  for (const tx of screenOrder(transactions, month)) {
+  for (const tx of screenOrder(transactions, month, scope)) {
     const start = weekStart(tx.date);
     const bucket = buckets.get(start) ?? { start, end: addDays(start, 6), income: 0, expense: 0, transactions: [] };
     if (tx.type === "t") bucket.income += tx.amount;
@@ -274,7 +308,7 @@ export function groupByWeek(transactions: Transaction[], month: string, today: s
     bucket.transactions.push(tx);
     buckets.set(start, bucket);
   }
-  const currentStart = today.startsWith(month) ? weekStart(today) : null;
+  const currentStart = (scope ? dateInLedgerMonth(today, month, scope) : today.startsWith(month)) ? weekStart(today) : null;
   if (currentStart && !buckets.has(currentStart)) {
     buckets.set(currentStart, { start: currentStart, end: addDays(currentStart, 6), income: 0, expense: 0, transactions: [] });
   }

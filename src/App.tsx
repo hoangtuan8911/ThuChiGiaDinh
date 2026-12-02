@@ -17,7 +17,7 @@ import {
 } from "./calc";
 import { freshData } from "./defaults";
 import fontUrl from "./fonts/Roboto-Regular.ttf?url";
-import { currentMonth, editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, monthLabel, parseAmount, shiftMonth, todayISO } from "./money";
+import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthLabel, monthRangeLabel, parseAmount, shiftMonth, todayISO, viewingMonth } from "./money";
 import {
   addCategory,
   addSub,
@@ -59,7 +59,7 @@ const HELP: { title: string; body: string }[] = [
   { title: "Chia lương", body: "Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó." },
   { title: "Sửa, xóa, sắp xếp", body: "Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch để đưa lên form. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước." },
   { title: "Tìm khoản đã chi", body: "Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng để mở khoản đó ra sửa." },
-  { title: "Chuyển tháng", body: "Nút ◀ ▶ đổi tháng đang xem. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng." },
+  { title: "Chuyển tháng", body: "Nút ◀ ▶ đổi tháng đang xem. Sổ Gia đình tính một tháng từ ngày 25 tháng trước đến ngày 24, vì lương về ngày 25. Từ ngày 25, sổ Gia đình đang ở tháng kế. Sổ Cá nhân vẫn từ ngày 1 đến hết tháng. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng." },
   { title: "Tổng thu chi và số dư", body: "Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ." },
   { title: "Danh mục", body: "Mỗi sổ có danh mục riêng. Thêm, đổi tên, đổi màu, xóa danh mục cha và danh mục con của sổ đang chọn. Đổi tên cập nhật giao dịch cũ và ngân sách của sổ đó. Xóa danh mục không xóa giao dịch cũ." },
   { title: "Tài khoản", body: "Ngân hàng, ví điện tử, tiền mặt và thẻ tín dụng. Thẻ nhập dư nợ ban đầu và hạn mức. Khả dụng = hạn mức − dư nợ, không cộng vào số dư các tài khoản khác. Tài khoản đã có giao dịch thì không xóa được." },
@@ -100,7 +100,7 @@ export function App() {
   const [data, setData] = useState<AppData>(loaded.data);
   const dataRef = useRef(data);
   const [saveError, setSaveError] = useState<string | null>(loaded.error);
-  const [month, setMonth] = useState(currentMonth);
+  const [month, setMonth] = useState(() => viewingMonth(new Date(), readScope()));
   const [scope, setScope] = useState<LedgerScope>(readScope);
   const [hasUndo, setHasUndo] = useState(() => loadUndo() !== null);
   const [storageEnv] = useState(() => readStorageEnv());
@@ -483,7 +483,7 @@ export function App() {
         return;
       }
       commit(result.data);
-      setMonth(date.slice(0, 7));
+      setMonth(ledgerMonthOf(date, scope));
       blank("t", result.data);
       return;
     }
@@ -506,7 +506,7 @@ export function App() {
     }
     const nextType = editing === null ? type : rememberedType;
     commit(result.data);
-    setMonth(date.slice(0, 7));
+    setMonth(ledgerMonthOf(date, scope));
     blank(nextType, result.data);
   }
 
@@ -614,10 +614,10 @@ export function App() {
   }
 
   const scopedTx = data.transactions.filter((tx) => tx.scope === scope);
-  const totals = monthTotals(scopedTx, month);
+  const totals = monthTotals(scopedTx, month, scope);
   const snapshots = accountSnapshots(data);
   const spends = categorySpend(data, month, scope);
-  const weeks = groupByWeek(scopedTx, month, todayISO());
+  const weeks = groupByWeek(scopedTx, month, todayISO(), scope);
   const colors = allCategories(data, scope);
   const age = backupAgeDays(data.lastBackup, todayISO());
   const flow: Flow | null = type === "t" ? "income" : type === "x" ? "expense" : null;
@@ -672,7 +672,10 @@ export function App() {
         <div className="build-time">Cập nhật lúc: {formatDateTime(BUILD_TIME)}</div>
         <div className="mn">
           <button type="button" aria-label="Tháng trước" onClick={() => setMonth((value) => shiftMonth(value, -1))}>◀</button>
-          <b>{monthLabel(month)}</b>
+          <b>
+            {monthLabel(month)}
+            {scope === "family" && <small>{monthRangeLabel(month)}</small>}
+          </b>
           <button type="button" aria-label="Tháng sau" onClick={() => setMonth((value) => shiftMonth(value, 1))}>▶</button>
         </div>
       </header>
@@ -1101,7 +1104,7 @@ export function App() {
           {dialog.kind === "totals" && (
             <>
               <h3>Tổng thu chi · {SCOPE_LABEL[scope]}</h3>
-              <small className="hint">{monthLabel(month)}</small>
+              <small className="hint">{monthLabel(month)}{scope === "family" ? ` · ${monthRangeLabel(month)}` : ""}</small>
               <div className="grid">
                 <div className="c thu"><small>Tổng thu</small><div className="v">{formatVnd(totals.income)}</div></div>
                 <div className="c chi"><small>Tổng chi</small><div className="v">{formatVnd(totals.expense)}</div></div>

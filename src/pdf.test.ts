@@ -95,4 +95,16 @@ describe("pdf", () => {
     expect(total.expense).toBe(90_000);
     expect(total.categories.map((row) => row.name).sort()).toEqual(["Ăn uống", "Đi lại"]);
   });
+
+  it("tháng gia đình lấy lương ngày 25 vào tháng sau", () => {
+    let data = freshData();
+    data = add(data, "t", "1000000", "2026-11-25", "Lương");
+    data = add(data, "x", "20k", "2026-12-24", "Ăn uống");
+    data = add(data, "x", "9k", "2026-12-25", "Ăn uống");
+    const december = buildMonthReport(data, "2026-12", "family");
+    expect(december.income).toBe(1_000_000);
+    expect(december.expense).toBe(20_000);
+    expect(december.days.map((day) => day.date)).toEqual(["2026-11-25", "2026-12-24"]);
+    expect(buildMonthReport(data, "2026-11", "family").income).toBe(0);
+  });
 });
