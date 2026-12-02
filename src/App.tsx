@@ -52,7 +52,7 @@ const KIND_ICON: Record<AccountKind, string> = { bank: "🏦", ew: "📱", cash:
 const BUILD_TIME = __BUILD_TIME__;
 
 const HELP: { title: string; body: string }[] = [
-  { title: "Hai sổ", body: "Nút Gia đình và Cá nhân nằm ở cuối màn hình và đi theo khi cuộn. Gia đình là nền sáng, Cá nhân là nền tối. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ." },
+  { title: "Hai sổ", body: "Công tắc ở cuối màn hình: gạt trái là Gia đình (nền sáng), gạt phải là Cá nhân (nền tối). Bấm đúng phía đang chọn thì không đổi. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ." },
   { title: "Mở menu", body: "Vuốt từ mép trái hoặc mép phải của màn hình vào trong. Menu trượt ra từ đúng phía vừa vuốt, kể cả khi đang cuộn xuống dưới. Nút ☰ Menu ở đầu trang vẫn dùng được." },
   { title: "Sẽ mua lại", body: "Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần." },
   { title: "Nhập liệu ngay trên trang chủ", body: "Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr." },
@@ -404,6 +404,7 @@ export function App() {
   }
 
   function chooseScope(next: LedgerScope) {
+    if (next === scope) return;
     setScope(next);
     try {
       localStorage.setItem(SCOPE_KEY, next);
@@ -977,8 +978,18 @@ export function App() {
         })}
       </main>
       <div className="scope-bar">
-        <button type="button" className={scope === "family" ? "on" : ""} onClick={() => chooseScope("family")}>Gia đình</button>
-        <button type="button" className={scope === "personal" ? "on" : ""} onClick={() => chooseScope("personal")}>Cá nhân</button>
+        <button type="button" className={scope === "family" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("family")}>Gia đình</button>
+        <button
+          type="button"
+          className={`scope-switch ${scope}`}
+          role="switch"
+          aria-checked={scope === "personal"}
+          aria-label={scope === "family" ? "Đang sổ Gia đình, gạt sang Cá nhân" : "Đang sổ Cá nhân, gạt sang Gia đình"}
+          onClick={() => chooseScope(scope === "family" ? "personal" : "family")}
+        >
+          <i />
+        </button>
+        <button type="button" className={scope === "personal" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("personal")}>Cá nhân</button>
       </div>
       {dialogs.map((dialog, index) => dialog.kind === "menu" ? (
         <MenuDrawer
