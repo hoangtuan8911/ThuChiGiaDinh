@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, backupAgeDays, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, recentAmounts, screenOrder, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, backupAgeDays, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, recentAmounts, screenOrder, searchExpenses, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
 import { bumpAmount, editAmount, formatAmountTyping, parseAmount } from "./money";
@@ -453,6 +453,22 @@ describe("sẽ mua lại", () => {
     expect(restored?.transactions.find((item) => item.id === id)?.repeat).toEqual({ every: 1, unit: "month" });
     expect(restored?.transactions.find((item) => item.id === 9)?.repeat).toEqual({ every: 4, unit: "month" });
     expect(restored?.transactions.find((item) => item.id === 10)?.repeat).toBeUndefined();
+  });
+});
+
+describe("tìm khoản đã chi", () => {
+  it("đúng số tiền, chọn một sổ hoặc cả hai, bỏ qua khoản thu", () => {
+    const rows = [
+      tx({ id: 1, type: "x", date: "2026-11-01", amount: 50_000, accountId: "a1", scope: "family" }),
+      tx({ id: 2, type: "x", date: "2026-11-04", amount: 50_000, accountId: "a1", scope: "personal" }),
+      tx({ id: 3, type: "t", date: "2026-11-04", amount: 50_000, accountId: "a1", scope: "family", category: "Lương" }),
+      tx({ id: 4, type: "x", date: "2026-10-01", amount: 20_000, accountId: "a1", scope: "family" }),
+      tx({ id: 5, type: "x", date: "2026-11-02", amount: 50_000, accountId: "a1", scope: "family" }),
+    ];
+    expect(searchExpenses(rows, { amount: 50_000, scope: "all" }).map((item) => item.id)).toEqual([2, 5, 1]);
+    expect(searchExpenses(rows, { amount: 50_000, scope: "family" }).map((item) => item.id)).toEqual([5, 1]);
+    expect(searchExpenses(rows, { amount: 50_000, scope: "personal" }).map((item) => item.id)).toEqual([2]);
+    expect(searchExpenses(rows, { amount: 20_000, scope: "personal" })).toEqual([]);
   });
 });
 

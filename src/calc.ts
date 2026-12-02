@@ -448,6 +448,14 @@ function addIsoMonths(iso: string, months: number): string {
   return `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}-${String(nextDay).padStart(2, "0")}`;
 }
 
+/** Khoản chi đúng số tiền, mới nhất trước. `all` lấy cả hai sổ. */
+export function searchExpenses(transactions: Transaction[], query: { amount: number; scope: ReportScope }): Transaction[] {
+  if (!(query.amount > 0)) return [];
+  return transactions
+    .filter((tx) => tx.type === "x" && tx.amount === query.amount && (query.scope === "all" || tx.scope === query.scope))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
+}
+
 export function backupAgeDays(lastBackup: string | undefined, today: string): number | null {
   if (!lastBackup) return null;
   const start = Date.parse(`${lastBackup}T00:00:00`);

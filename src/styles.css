@@ -211,6 +211,9 @@ main { padding: 0 12px; margin-top: -10px; }
 .wr .v { color: var(--warn); }
 .ok .v { color: var(--thu); }
 h2 { font-size: 15px; margin: 18px 4px 8px; }
+.tx-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 18px 4px 8px; }
+.tx-head h2 { margin: 0; }
+.tx-head button { border: 0; background: transparent; color: var(--pri); font-weight: 700; font-size: 14px; padding: 6px 0; }
 .fold { margin-top: 10px; }
 .fold .sum-line {
   display: flex;

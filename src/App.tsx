@@ -12,11 +12,12 @@ import {
   parseRepeat,
   recentAmounts,
   repeatLabel,
+  searchExpenses,
   type AccountSnapshot,
 } from "./calc";
 import { freshData } from "./defaults";
 import fontUrl from "./fonts/Roboto-Regular.ttf?url";
-import { currentMonth, editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, monthLabel, parseAmount, shiftMonth, todayISO } from "./money";
+import { currentMonth, editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, monthLabel, parseAmount, shiftMonth, todayISO } from "./money";
 import {
   addCategory,
   addSub,
@@ -57,6 +58,7 @@ const HELP: { title: string; body: string }[] = [
   { title: "Nhập liệu ngay trên trang chủ", body: "Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr." },
   { title: "Chia lương", body: "Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó." },
   { title: "Sửa, xóa, sắp xếp", body: "Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch để đưa lên form. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước." },
+  { title: "Tìm khoản đã chi", body: "Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng để mở khoản đó ra sửa." },
   { title: "Chuyển tháng", body: "Nút ◀ ▶ đổi tháng đang xem. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng." },
   { title: "Tổng thu chi và số dư", body: "Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ." },
   { title: "Danh mục", body: "Mỗi sổ có danh mục riêng. Thêm, đổi tên, đổi màu, xóa danh mục cha và danh mục con của sổ đang chọn. Đổi tên cập nhật giao dịch cũ và ngân sách của sổ đó. Xóa danh mục không xóa giao dịch cũ." },
@@ -85,6 +87,7 @@ type Dialog =
   | { kind: "pdf" }
   | { kind: "help" }
   | { kind: "menu"; side?: ScreenEdge }
+  | { kind: "find" }
   | { kind: "totals" }
   | { kind: "balances" }
   | { kind: "source" }
@@ -386,6 +389,19 @@ export function App() {
       window.removeEventListener("keydown", onKey);
     };
   }, []);
+
+  function openFound(tx: Transaction) {
+    pop();
+    if (tx.scope !== scope) {
+      setScope(tx.scope);
+      try {
+        localStorage.setItem(SCOPE_KEY, tx.scope);
+      } catch {
+        /* Máy không cho ghi thì chỉ đổi trong phiên này. */
+      }
+    }
+    beginEdit(tx);
+  }
 
   function chooseScope(next: LedgerScope) {
     setScope(next);
@@ -915,7 +931,10 @@ export function App() {
             ))}
           </div>
         </Fold>
-        <h2>Giao dịch · {SCOPE_LABEL[scope]}</h2>
+        <div className="tx-head">
+          <h2>Giao dịch · {SCOPE_LABEL[scope]}</h2>
+          <button type="button" onClick={() => push({ kind: "find" })}>Tìm</button>
+        </div>
         {weeks.buckets.length === 0 && <div className="list"><div className="empty">Chưa có giao dịch trong sổ {SCOPE_LABEL[scope].toLowerCase()}. Nhập ở form phía trên.</div></div>}
         {weeks.buckets.map((bucket) => {
           const open = weekOpen[bucket.start] ?? bucket.start === weeks.currentStart;
@@ -1067,6 +1086,7 @@ export function App() {
           )}
           {dialog.kind === "report" && <ReportSheet transactions={data.transactions} endMonth={month} today={todayISO()} initialScope={scope} onClose={pop} />}
           {dialog.kind === "pdf" && <PdfSheet month={month} initialScope={scope} onClose={pop} onExport={(includeBalances, picked, span) => void exportPdf(includeBalances, picked, span)} />}
+          {dialog.kind === "find" && <FindSheet data={data} onClose={pop} onOpen={openFound} />}
           {dialog.kind === "totals" && (
             <>
               <h3>Tổng thu chi · {SCOPE_LABEL[scope]}</h3>
@@ -1270,6 +1290,7 @@ function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset }: {
       <p className="menu-label">Số liệu</p>
       <div className="menu-list">
         <button type="button" onClick={() => onPick({ kind: "totals" })}><span aria-hidden="true">💵</span> Tổng thu chi</button>
+        <button type="button" onClick={() => onPick({ kind: "find" })}><span aria-hidden="true">🔍</span> Tìm khoản đã chi</button>
         <button type="button" onClick={() => onPick({ kind: "balances" })}><span aria-hidden="true">💳</span> Số dư tài khoản</button>
       </div>
       <p className="menu-label">Sổ</p>
@@ -1450,6 +1471,59 @@ function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void
     <div className="ov-bg" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="sh" role="dialog">{children}</div>
     </div>
+  );
+}
+
+function FindSheet({ data, onClose, onOpen }: { data: AppData; onClose: () => void; onOpen: (tx: Transaction) => void }) {
+  const [book, setBook] = useState<ReportScope>("all");
+  const [text, setText] = useState("");
+  const draft = isAmountDraft(text);
+  const amount = draft ? null : parseAmount(text);
+  const ready = amount !== null && amount > 0;
+  const hits = ready ? searchExpenses(data.transactions, { amount, scope: book }) : [];
+  const shown = hits.slice(0, 30);
+  return (
+    <>
+      <h3>Tìm khoản đã chi</h3>
+      <small className="hint">Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn một sổ hoặc cả hai.</small>
+      <div className="seg three">
+        <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>Gia đình</button>
+        <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>Cá nhân</button>
+        <button type="button" className={book === "all" ? "on p" : ""} onClick={() => setBook("all")}>Cả hai</button>
+      </div>
+      <label htmlFor="find-amount">Số tiền đã chi</label>
+      <MoneyField id="find-amount" value={text} onChange={setText} />
+      {text.trim() === "" ? null : draft ? (
+        <p className="hint">Số còn dang dở. Gõ đủ số hoặc thêm k, tr.</p>
+      ) : !ready ? (
+        <p className="hint">Không đọc được số tiền.</p>
+      ) : hits.length === 0 ? (
+        <div className="empty">Chưa ghi khoản chi {formatVnd(amount)}.</div>
+      ) : (
+        <>
+          <p className="hint">
+            Đã ghi {hits.length} khoản chi {formatVnd(amount)}
+            {book === "all" ? " ở cả hai sổ." : ` trong sổ ${SCOPE_LABEL[book].toLowerCase()}.`}
+          </p>
+          <div className="list">
+            {shown.map((tx) => (
+              <button type="button" key={tx.id} className="row" onClick={() => onOpen(tx)}>
+                <div className="l">
+                  <b>{tx.category}{tx.sub ? ` › ${tx.sub}` : ""}</b>
+                  <small>
+                    {formatFullDay(tx.date)} · {SCOPE_LABEL[tx.scope]} · {accountName(data, tx.accountId)}
+                    {tx.note ? ` · ${tx.note}` : ""}
+                  </small>
+                </div>
+                <span className="amt x">−{formatVnd(tx.amount)}</span>
+              </button>
+            ))}
+          </div>
+          {hits.length > shown.length && <p className="hint">Đang hiện {shown.length} khoản mới nhất.</p>}
+        </>
+      )}
+      <div className="btns"><button type="button" className="b2" onClick={onClose}>Đóng</button></div>
+    </>
   );
 }
 
