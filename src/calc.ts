@@ -1,5 +1,5 @@
 import { PALETTE } from "./defaults";
-import { dateInLedgerMonth, formatVnd, isIsoDate, monthBounds, shiftMonth } from "./money";
+import { dateInLedgerMonth, formatDay, formatVnd, isIsoDate, monthBounds, shiftMonth } from "./money";
 import type { Account, AppData, Category, LedgerScope, Repeat, ReportScope, Tone, Transaction, TxType } from "./types";
 
 export interface AccountSnapshot {
@@ -110,6 +110,121 @@ export function monthSpan(from: string, to: string): { months: string[]; truncat
   }
   if (months.length <= MONTH_LIMIT) return { months, truncated: false };
   return { months: months.slice(months.length - MONTH_LIMIT), truncated: true };
+}
+
+export interface SpanPoint {
+  key: string;
+  label: string;
+  income: number;
+  expense: number;
+}
+
+export interface SpanCategory {
+  name: string;
+  total: number;
+  percent: number;
+  subs: { name: string; total: number }[];
+}
+
+export interface SpanReport {
+  from: string;
+  to: string;
+  dayCount: number;
+  income: number;
+  expense: number;
+  left: number;
+  /** Biểu đồ từng ngày khi khoảng không quá 42 ngày. Dài hơn thì từng tháng lịch, chỉ tính ngày nằm trong khoảng. */
+  byDay: boolean;
+  chart: SpanPoint[];
+  days: DayPoint[];
+  categories: SpanCategory[];
+}
+
+const CHART_DAY_MAX = 42;
+
+/** Cộng thu chi đúng từ ngày đến ngày. Không dùng tháng lương 25–24. Đảo hai đầu vẫn đọc được. */
+export function spanReport(transactions: Transaction[], from: string, to: string, scope: ReportScope = "family"): SpanReport | null {
+  const picked = txsInSpan(transactions, from, to, scope);
+  if (!picked) return null;
+  const start = from <= to ? from : to;
+  const end = from <= to ? to : from;
+  let income = 0;
+  let expense = 0;
+  const totals = new Map<string, number>();
+  const subs = new Map<string, Map<string, number>>();
+  const byDate = new Map<string, { income: number; expense: number }>();
+  for (const tx of picked) {
+    if (tx.type !== "t" && tx.type !== "x") continue;
+    const bucket = byDate.get(tx.date) ?? { income: 0, expense: 0 };
+    if (tx.type === "t") {
+      income += tx.amount;
+      bucket.income += tx.amount;
+    } else {
+      expense += tx.amount;
+      bucket.expense += tx.amount;
+      totals.set(tx.category, (totals.get(tx.category) ?? 0) + tx.amount);
+      if (tx.sub) {
+        const group = subs.get(tx.category) ?? new Map<string, number>();
+        group.set(tx.sub, (group.get(tx.sub) ?? 0) + tx.amount);
+        subs.set(tx.category, group);
+      }
+    }
+    byDate.set(tx.date, bucket);
+  }
+  const dayCount = inclusiveDays(start, end);
+  const byDay = dayCount <= CHART_DAY_MAX;
+  const chart = byDay
+    ? eachDate(start, end).map((date) => {
+        const bucket = byDate.get(date) ?? { income: 0, expense: 0 };
+        return { key: date, label: formatDay(date), income: bucket.income, expense: bucket.expense };
+      })
+    : monthChart(start, end, byDate);
+  const days = [...byDate.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, bucket]) => ({ date, income: bucket.income, expense: bucket.expense, left: bucket.income - bucket.expense }));
+  const categories = [...totals.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "vi"))
+    .map(([name, total]) => ({
+      name,
+      total,
+      percent: expense > 0 ? (total / expense) * 100 : 0,
+      subs: [...(subs.get(name)?.entries() ?? [])].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "vi")).map(([child, amount]) => ({ name: child, total: amount })),
+    }));
+  return { from: start, to: end, dayCount, income, expense, left: income - expense, byDay, chart, days, categories };
+}
+
+/** Giao dịch có ngày nằm trong khoảng, đúng sổ. `null` khi ngày không hợp lệ. */
+export function txsInSpan(transactions: Transaction[], from: string, to: string, scope: ReportScope): Transaction[] | null {
+  if (!isIsoDate(from) || !isIsoDate(to)) return null;
+  const start = from <= to ? from : to;
+  const end = from <= to ? to : from;
+  return transactions.filter((tx) => tx.date >= start && tx.date <= end && (scope === "all" || tx.scope === scope));
+}
+
+function monthChart(start: string, end: string, byDate: Map<string, { income: number; expense: number }>): SpanPoint[] {
+  const months = monthSpan(start.slice(0, 7), end.slice(0, 7)).months;
+  const multi = new Set(months.map((month) => month.slice(0, 4))).size > 1;
+  return months.map((month) => {
+    let income = 0;
+    let expense = 0;
+    for (const [date, bucket] of byDate) {
+      if (!date.startsWith(month)) continue;
+      income += bucket.income;
+      expense += bucket.expense;
+    }
+    const label = `T${Number(month.slice(5, 7))}`;
+    return { key: month, label: multi ? `${label}/${month.slice(2, 4)}` : label, income, expense };
+  });
+}
+
+function inclusiveDays(from: string, to: string): number {
+  let count = 1;
+  let cursor = from;
+  while (cursor < to && count < 4000) {
+    cursor = addDays(cursor, 1);
+    count += 1;
+  }
+  return count;
 }
 
 export function monthSeries(transactions: Transaction[], from: string, to: string, scope?: ReportScope): { points: MonthPoint[]; truncated: boolean } {

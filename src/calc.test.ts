@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, backupAgeDays, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, recentAmounts, screenOrder, searchExpenses, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, backupAgeDays, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, recentAmounts, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
 import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, viewingMonth } from "./money";
@@ -237,6 +237,34 @@ describe("số dư và thẻ", () => {
     expect(listed).toEqual(["2026-12-24", "2026-11-25"]);
     expect(groupByWeek(rows, "2026-11", "2026-11-26", "family").currentStart).toBeNull();
     expect(groupByWeek(rows, "2026-12", "2026-12-02", "family").currentStart).toBe("2026-11-30");
+  });
+
+  it("báo cáo theo ngày cộng đúng khoảng, không theo tháng lương", () => {
+    const rows = [
+      tx({ id: 1, type: "t", date: "2026-11-25", amount: 100, accountId: "a1", category: "Lương" }),
+      tx({ id: 2, type: "x", date: "2026-12-02", amount: 40, accountId: "a1", category: "Ăn uống", sub: "Cà phê" }),
+      tx({ id: 3, type: "x", date: "2026-11-20", amount: 7, accountId: "a1" }),
+      tx({ id: 4, type: "x", date: "2026-11-25", amount: 9, accountId: "a1", scope: "personal" }),
+      tx({ id: 5, type: "p", date: "2026-12-02", amount: 999, accountId: "a1", toAccountId: "a2" }),
+    ];
+    const early = spanReport(rows, "2026-12-01", "2026-12-10", "family");
+    expect(early).toMatchObject({ income: 0, expense: 40, from: "2026-12-01", to: "2026-12-10", dayCount: 10 });
+    expect(early?.categories[0]).toMatchObject({ name: "Ăn uống", total: 40, percent: 100 });
+    expect(early?.categories[0]?.subs).toEqual([{ name: "Cà phê", total: 40 }]);
+    const swapped = spanReport(rows, "2026-12-02", "2026-11-25", "family");
+    expect(swapped).toMatchObject({ from: "2026-11-25", to: "2026-12-02", income: 100, expense: 40 });
+    expect(swapped?.days.map((day) => day.date)).toEqual(["2026-11-25", "2026-12-02"]);
+    expect(spanReport(rows, "2026-11-25", "2026-11-25", "personal")?.expense).toBe(9);
+    expect(spanReport(rows, "2026-11-25", "2026-12-02", "all")).toMatchObject({ income: 100, expense: 49 });
+    expect(spanReport(rows, "nope", "2026-12-02")).toBeNull();
+    const long = spanReport(rows, "2026-01-01", "2026-06-30", "family");
+    expect(long?.byDay).toBe(false);
+    expect(long?.chart.map((point) => point.label)).toEqual(["T1", "T2", "T3", "T4", "T5", "T6"]);
+    expect(long?.chart.find((point) => point.key === "2026-12")).toBeUndefined();
+    const short = spanReport(rows, "2026-12-01", "2026-12-03", "family");
+    expect(short?.byDay).toBe(true);
+    expect(short?.chart.map((point) => point.key)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
+    expect(short?.chart[1]).toMatchObject({ income: 0, expense: 40 });
   });
 
   it("khoảng dài hơn 4 năm chỉ lấy 48 tháng gần nhất", () => {

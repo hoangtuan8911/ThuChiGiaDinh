@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { freshData } from "./defaults";
 import { saveTransaction } from "./mutate";
-import { buildMonthReport, buildPdf } from "./pdf";
+import { buildDateReport, buildMonthReport, buildPdf } from "./pdf";
 import type { AppData } from "./types";
 
 function add(data: AppData, type: "t" | "x" | "p", amount: string, date: string, category = "Ăn uống", note = ""): AppData {
@@ -106,5 +106,20 @@ describe("pdf", () => {
     expect(december.expense).toBe(20_000);
     expect(december.days.map((day) => day.date)).toEqual(["2026-11-25", "2026-12-24"]);
     expect(buildMonthReport(data, "2026-11", "family").income).toBe(0);
+  });
+
+  it("pdf theo ngày không lấy khoản ngoài khoảng", () => {
+    let data = freshData();
+    data = add(data, "t", "1000000", "2026-11-25", "Lương");
+    data = add(data, "x", "20k", "2026-12-02", "Ăn uống");
+    data = add(data, "x", "9k", "2026-12-20", "Ăn uống");
+    const report = buildDateReport(data, "2026-12-02", "2026-11-25", "family");
+    expect(report?.spanText).toBe("25/11 – 02/12/2026");
+    expect(report?.income).toBe(1_000_000);
+    expect(report?.expense).toBe(20_000);
+    expect(report?.days.map((day) => day.date)).toEqual(["2026-11-25", "2026-12-02"]);
+    expect(report?.categories[0]).toMatchObject({ name: "Ăn uống", total: 20_000 });
+    expect(buildDateReport(data, "sai", "2026-12-02")).toBeNull();
+    expect(buildMonthReport(data, "2026-12", "family", 12, 12).months).toHaveLength(12);
   });
 });

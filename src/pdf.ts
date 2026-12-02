@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
-import { accountSnapshots, categorySpend, monthTotals, orderOf } from "./calc";
-import { dateInLedgerMonth, formatFullDay, formatVnd, monthLabel, monthRangeLabel, shiftMonth, todayISO } from "./money";
+import { accountSnapshots, categorySpend, monthTotals, orderOf, spanReport, txsInSpan } from "./calc";
+import { dateInLedgerMonth, formatDay, formatFullDay, formatVnd, monthLabel, monthRangeLabel, shiftMonth, todayISO } from "./money";
 import { REPORT_SCOPE_LABEL, type AppData, type ReportScope, type Transaction } from "./types";
 
 const WEEKDAYS = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
@@ -74,15 +74,18 @@ export interface MonthReport {
 export interface PdfOptions {
   includeBalances: boolean;
   scope?: ReportScope;
-  /** Số tháng chi tiết, tính lùi từ tháng đang xem. Tối đa 6. */
+  /** Số tháng chi tiết, tính lùi từ tháng đang xem. Tối đa 6, trừ khi spanMax cao hơn. */
   span?: number;
+  spanMax?: number;
+  /** Cộng đúng hai ngày này, không theo tháng lương. */
+  dates?: { from: string; to: string };
 }
 
 const DETAIL_MAX = 6;
 const TREND_MONTHS = 12;
 
-export function buildMonthReport(data: AppData, month: string, scope: ReportScope = "family", span = 1): MonthReport {
-  const count = clampSpan(span);
+export function buildMonthReport(data: AppData, month: string, scope: ReportScope = "family", span = 1, spanMax = DETAIL_MAX): MonthReport {
+  const count = clampSpan(span, spanMax);
   const scoped = scope === "all" ? data.transactions : data.transactions.filter((tx) => tx.scope === scope);
   const monthList = Array.from({ length: count }, (_, index) => shiftMonth(month, index - (count - 1)));
   const slices = monthList.map((pointMonth) => {
@@ -123,17 +126,7 @@ export function buildMonthReport(data: AppData, month: string, scope: ReportScop
     ratioText: ratio.ratioText,
     ratioBad: ratio.ratioBad,
     averageExpense: trend.reduce((sum, point) => sum + point.expense, 0) / TREND_MONTHS,
-    accounts: accountSnapshots(data).map((snapshot) => {
-      const card = snapshot.account.kind === "cr";
-      const detail = card
-        ? `Dư nợ ${formatVnd(snapshot.debt ?? 0)}${snapshot.account.limit ? ` / hạn mức ${formatVnd(snapshot.account.limit)}` : ""}`
-        : kindLabel(snapshot.account.kind);
-      return {
-        name: card ? `${snapshot.account.name} · khả dụng` : snapshot.account.name,
-        value: snapshot.primary || formatVnd(snapshot.available),
-        detail,
-      };
-    }),
+    accounts: accountLines(data),
     categories: count === 1 ? monthCategories(data, month, scope) : mergedCategories(data, monthList, scope),
     trend,
     months: slices,
@@ -141,8 +134,60 @@ export function buildMonthReport(data: AppData, month: string, scope: ReportScop
   };
 }
 
+export function buildDateReport(data: AppData, from: string, to: string, scope: ReportScope = "family"): MonthReport | null {
+  const span = spanReport(data.transactions, from, to, scope);
+  const picked = txsInSpan(data.transactions, from, to, scope);
+  if (!span || !picked) return null;
+  const ratio = ratioOf(span.income, span.expense);
+  const text = rangeText(span.from, span.to);
+  const days = daysFrom(data, picked);
+  return {
+    heading: "Thu Chi Gia Đình",
+    scopeText: REPORT_SCOPE_LABEL[scope],
+    scopeLine: scope === "all" ? "Tổng cả hai sổ" : `Sổ ${REPORT_SCOPE_LABEL[scope].toLowerCase()}`,
+    monthText: text,
+    span: 1,
+    spanText: text,
+    income: span.income,
+    expense: span.expense,
+    left: span.left,
+    ratioText: ratio.ratioText,
+    ratioBad: ratio.ratioBad,
+    averageExpense: span.dayCount > 0 ? span.expense / span.dayCount : 0,
+    accounts: accountLines(data),
+    categories: span.categories.map((row) => ({ name: row.name, total: row.total, caption: `${row.percent.toFixed(0)}% tổng chi` })),
+    trend: [],
+    months: [{ month: span.from.slice(0, 7), monthText: text, income: span.income, expense: span.expense, left: span.left, days }],
+    days,
+  };
+}
+
+function rangeText(from: string, to: string): string {
+  if (from.slice(0, 4) === to.slice(0, 4)) return `${formatDay(from)} – ${formatFullDay(to)}`;
+  return `${formatFullDay(from)} – ${formatFullDay(to)}`;
+}
+
+function accountLines(data: AppData): MonthReport["accounts"] {
+  return accountSnapshots(data).map((snapshot) => {
+    const card = snapshot.account.kind === "cr";
+    const detail = card
+      ? `Dư nợ ${formatVnd(snapshot.debt ?? 0)}${snapshot.account.limit ? ` / hạn mức ${formatVnd(snapshot.account.limit)}` : ""}`
+      : kindLabel(snapshot.account.kind);
+    return {
+      name: card ? `${snapshot.account.name} · khả dụng` : snapshot.account.name,
+      value: snapshot.primary || formatVnd(snapshot.available),
+      detail,
+    };
+  });
+}
+
 export async function buildPdf(data: AppData, month: string, fontBase64: string, options: PdfOptions = { includeBalances: false }): Promise<Blob> {
-  const report = buildMonthReport(data, month, options.scope ?? "family", options.span ?? 1);
+  const scope = options.scope ?? "family";
+  const dated = Boolean(options.dates);
+  const report = options.dates
+    ? buildDateReport(data, options.dates.from, options.dates.to, scope)
+    : buildMonthReport(data, month, scope, options.span ?? 1, options.spanMax ?? DETAIL_MAX);
+  if (!report) throw new Error("khoảng ngày không hợp lệ");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   doc.addFileToVFS("Roboto-Regular.ttf", fontBase64);
   doc.addFont("Roboto-Regular.ttf", "Roboto", "normal");
@@ -315,7 +360,7 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
   y = 38;
 
   const picked = options.scope ?? "family";
-  if (picked !== "personal") {
+  if (!dated && picked !== "personal") {
     ensure(6);
     useFont(9);
     doc.setTextColor(...MUTED);
@@ -392,8 +437,8 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
   doc.text(`Chi / Thu  ${report.ratioText}`, margin, y);
   y += 6;
 
-  paintTrend(report.trend);
-  const compared = comparisonText(report);
+  if (!dated) paintTrend(report.trend);
+  const compared = dated ? "" : comparisonText(report);
   if (compared) {
     useFont(9);
     const lines = doc.splitTextToSize(compared, contentWidth) as string[];
@@ -412,7 +457,7 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     ensure(8);
     useFont(9);
     doc.setTextColor(...MUTED);
-    doc.text(report.span > 1 ? "Không có khoản chi trong các tháng này." : "Không có khoản chi trong tháng này.", margin, y + 4);
+    doc.text(dated ? "Không có khoản chi trong khoảng này." : report.span > 1 ? "Không có khoản chi trong các tháng này." : "Không có khoản chi trong tháng này.", margin, y + 4);
     y += 8;
   } else {
     useFont(8);
@@ -511,7 +556,7 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
       ensure(8);
       useFont(9);
       doc.setTextColor(...MUTED);
-      doc.text("Không có giao dịch trong tháng này.", margin, y + 4);
+      doc.text(dated ? "Không có giao dịch trong khoảng này." : "Không có giao dịch trong tháng này.", margin, y + 4);
       y += 8;
       continue;
     }
@@ -612,9 +657,33 @@ function trimNum(value: number): string {
   return (value >= 10 ? value.toFixed(0) : value.toFixed(1)).replace(/\.0$/, "");
 }
 
-function clampSpan(span: number): number {
+function clampSpan(span: number, max = DETAIL_MAX): number {
   if (!Number.isInteger(span) || span < 1) return 1;
-  return Math.min(DETAIL_MAX, span);
+  const cap = Number.isInteger(max) && max >= 1 ? max : DETAIL_MAX;
+  return Math.min(cap, span);
+}
+
+function daysFrom(data: AppData, transactions: Transaction[]): ReportDay[] {
+  const days = new Map<string, Transaction[]>();
+  for (const tx of transactions) {
+    const list = days.get(tx.date) ?? [];
+    list.push(tx);
+    days.set(tx.date, list);
+  }
+  return [...days.keys()].sort().map((date) => {
+    const rows = (days.get(date) ?? []).sort((a, b) => orderOf(b) - orderOf(a));
+    const incomeRows = rows.filter((tx) => tx.type === "t").map((tx) => entry(data, tx));
+    const expenseRows = rows.filter((tx) => tx.type === "x").map((tx) => entry(data, tx));
+    return {
+      date,
+      label: `${weekday(date)}, ${formatFullDay(date)}`,
+      income: incomeRows.reduce((sum, row) => sum + row.amount, 0),
+      expense: expenseRows.reduce((sum, row) => sum + row.amount, 0),
+      incomeRows,
+      expenseRows,
+      transfers: rows.filter((tx) => tx.type === "p").map((tx) => entry(data, tx)),
+    };
+  });
 }
 
 function daysIn(data: AppData, transactions: Transaction[], month: string, scope: ReportScope): ReportDay[] {

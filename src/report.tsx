@@ -1,9 +1,14 @@
 import { useState } from "react";
-import { daySeries, monthSeries, repeatLabel, upcomingRepurchases, type MonthPoint } from "./calc";
-import { formatDay, formatFullDay, formatVnd, monthLabel, monthRangeLabel, shiftMonth } from "./money";
+import { daySeries, monthSeries, monthSpan, repeatLabel, spanReport, upcomingRepurchases, type MonthPoint } from "./calc";
+import { formatDay, formatFullDay, formatVnd, monthBounds, monthLabel, monthRangeLabel, shiftMonth } from "./money";
 import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type LedgerScope, type ReportScope, type Transaction } from "./types";
 
-type Mode = "month" | "range";
+export type ReportExport =
+  | { kind: "month"; scope: ReportScope; month: string }
+  | { kind: "months"; scope: ReportScope; endMonth: string; span: number }
+  | { kind: "dates"; scope: ReportScope; from: string; to: string };
+
+type Mode = "month" | "range" | "dates";
 type Preset = "3" | "6" | "12" | "year";
 
 const PRESETS: { id: Preset; label: string }[] = [
@@ -13,14 +18,33 @@ const PRESETS: { id: Preset; label: string }[] = [
   { id: "year", label: "Cả năm" },
 ];
 
-export function ReportSheet({ transactions, endMonth, today, initialScope, onClose }: { transactions: Transaction[]; endMonth: string; today: string; initialScope: LedgerScope; onClose: () => void }) {
+export function ReportSheet({ transactions, endMonth, today, initialScope, onClose, onExport }: { transactions: Transaction[]; endMonth: string; today: string; initialScope: LedgerScope; onClose: () => void; onExport: (request: ReportExport) => void }) {
   const [mode, setMode] = useState<Mode>("month");
   const [scope, setScope] = useState<ReportScope>(initialScope);
   const [dayMonth, setDayMonth] = useState(endMonth);
   const initial = rangeFor("6", endMonth);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
+  const opening = openingDates(endMonth, initialScope);
+  const [dateFrom, setDateFrom] = useState(opening.from);
+  const [dateTo, setDateTo] = useState(opening.to);
   const scoped = scope === "all" ? transactions : transactions.filter((tx) => tx.scope === scope);
+  const dateReport = spanReport(scoped, dateFrom, dateTo, scope);
+  const monthCount = monthSpan(from, to).months.length;
+
+  function exportCurrent() {
+    if (mode === "month") {
+      onExport({ kind: "month", scope, month: dayMonth });
+      return;
+    }
+    if (mode === "range") {
+      if (monthCount === 0) return;
+      onExport({ kind: "months", scope, endMonth: from > to ? from : to, span: Math.min(12, monthCount) });
+      return;
+    }
+    if (!dateReport) return;
+    onExport({ kind: "dates", scope, from: dateReport.from, to: dateReport.to });
+  }
 
   return (
     <>
@@ -30,24 +54,39 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
         <button type="button" className={scope === "personal" ? "on p" : ""} onClick={() => setScope("personal")}>{REPORT_SCOPE_LABEL.personal}</button>
         <button type="button" className={scope === "all" ? "on p" : ""} onClick={() => setScope("all")}>{REPORT_SCOPE_LABEL.all}</button>
       </div>
-      <div className="seg">
+      <div className="seg three">
         <button type="button" className={mode === "month" ? "on p" : ""} onClick={() => setMode("month")}>Theo tháng</button>
         <button type="button" className={mode === "range" ? "on p" : ""} onClick={() => setMode("range")}>Theo khoảng</button>
+        <button type="button" className={mode === "dates" ? "on p" : ""} onClick={() => setMode("dates")}>Theo ngày</button>
       </div>
       <small className="hint">
         {scope === "all" ? "Đang xem tổng cả hai sổ." : `Đang xem sổ ${REPORT_SCOPE_LABEL[scope].toLowerCase()}.`}
-        {scope !== "personal" ? ` Gia đình tính từ ngày 25 tháng trước đến ngày 24${scope === "family" ? ` (${monthRangeLabel(dayMonth)})` : ""}.` : ""}
+        {mode === "dates"
+          ? " Cộng đúng từ ngày đã chọn đến ngày đã chọn."
+          : scope !== "personal"
+            ? ` Gia đình tính từ ngày 25 tháng trước đến ngày 24${scope === "family" ? ` (${monthRangeLabel(dayMonth)})` : ""}.`
+            : ""}
         {" "}Chuyển khoản không tính là thu hay chi. Cột xanh là thu, cột đỏ là chi.
       </small>
       <BuyAgain transactions={scoped} today={today} showScope={scope === "all"} />
       {mode === "month" ? (
         <MonthDays transactions={scoped} month={dayMonth} today={today} scope={scope} onMonth={setDayMonth} />
-      ) : (
+      ) : mode === "range" ? (
         <MonthRange transactions={scoped} endMonth={endMonth} from={from} to={to} scope={scope} onFrom={setFrom} onTo={setTo} />
+      ) : (
+        <DateSpan report={dateReport} today={today} from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
       )}
-      <div className="btns"><button type="button" className="b1" onClick={onClose}>Đóng</button></div>
+      <div className="btns">
+        <button type="button" className="b2" onClick={exportCurrent} disabled={mode === "dates" && !dateReport}>Xuất PDF</button>
+        <button type="button" className="b1" onClick={onClose}>Đóng</button>
+      </div>
     </>
   );
+}
+
+function openingDates(month: string, scope: LedgerScope): { from: string; to: string } {
+  const bounds = monthBounds(month, scope);
+  return bounds ? { from: bounds.start, to: bounds.end } : { from: `${month}-01`, to: `${month}-01` };
 }
 
 function MonthDays({ transactions, month, today, scope, onMonth }: { transactions: Transaction[]; month: string; today: string; scope: ReportScope; onMonth: (month: string) => void }) {
@@ -158,6 +197,67 @@ function MonthRange({ transactions, endMonth, from, to, scope, onFrom, onTo }: {
           <div className="list gap">
             {points.map((point) => (
               <AmountRow key={point.month} title={monthLabel(point.month)} left={point.left} income={point.income} expense={point.expense} />
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function DateSpan({ report, today, from, to, onFrom, onTo }: { report: ReturnType<typeof spanReport>; today: string; from: string; to: string; onFrom: (value: string) => void; onTo: (value: string) => void }) {
+  return (
+    <>
+      <div className="g2">
+        <div>
+          <label htmlFor="report-date-from">Từ ngày</label>
+          <input id="report-date-from" type="date" value={from} onChange={(event) => onFrom(event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="report-date-to">Đến ngày</label>
+          <input id="report-date-to" type="date" value={to} onChange={(event) => onTo(event.target.value)} />
+        </div>
+      </div>
+      {!report ? (
+        <div className="empty">Chọn đủ ngày bắt đầu và ngày kết thúc.</div>
+      ) : (
+        <>
+          <small className="hint">{formatFullDay(report.from)} – {formatFullDay(report.to)} · {report.dayCount} ngày</small>
+          <ColumnChart
+            width={report.byDay ? 40 : 48}
+            items={report.chart.map((point) => ({
+              key: point.key,
+              label: point.label,
+              income: point.income,
+              expense: point.expense,
+              current: point.key === today || point.key === today.slice(0, 7),
+              narrow: report.byDay,
+            }))}
+          />
+          <Totals income={report.income} expense={report.expense} averageLabel="Chi trung bình / ngày" periods={report.dayCount} />
+          <h4>Chi theo danh mục</h4>
+          {report.categories.length === 0 ? (
+            <div className="empty">Chưa có khoản chi trong khoảng này.</div>
+          ) : (
+            <div className="list">
+              {report.categories.map((row) => (
+                <div key={row.name} className="cat">
+                  <div className="h">
+                    <b>{row.name}</b>
+                    <span className="amt x">−{formatVnd(row.total)}</span>
+                  </div>
+                  <small>{row.percent.toFixed(0)}% tổng chi</small>
+                  {row.subs.map((child) => (
+                    <div key={child.name} className="sc"><span>↳ {child.name}</span><span>{formatVnd(child.total)}</span></div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="list gap">
+            {report.days.length === 0 && <div className="empty">Chưa có thu chi trong khoảng này.</div>}
+            {report.days.map((point) => (
+              <AmountRow key={point.date} title={formatFullDay(point.date)} left={point.left} income={point.income} expense={point.expense} />
             ))}
           </div>
         </>

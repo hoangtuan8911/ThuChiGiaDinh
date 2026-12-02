@@ -40,7 +40,7 @@ import {
 import { cloudConfig, currentEmail, pullBook, pushBook, readDirty, readStamp, signIn, signOut, signUp, writeDirty, writeStamp } from "./cloud";
 import { cloudStatus, planSync } from "./cloudSync";
 import { normalize } from "./migrate";
-import { ReportSheet } from "./report";
+import { ReportSheet, type ReportExport } from "./report";
 import { SOURCE } from "./source";
 import { storageNotice } from "./browserNotice";
 import { openingSwipe, swipeEdge, type ScreenEdge } from "./edge";
@@ -66,8 +66,8 @@ const HELP: { title: string; body: string }[] = [
   { title: "Chuyển khoản", body: "Dùng để trả thẻ hoặc chuyển giữa các tài khoản. Không tính là thu hay chi." },
   { title: "Ngân sách", body: "Hạn mức chi mỗi tháng cho từng danh mục cha của sổ đang chọn. Dưới 80% bình thường, từ 80% đến 100% là Sát mức (cam), trên 100% là VƯỢT (đỏ)." },
   { title: "Cảnh báo màu", body: "Chi/Thu từ 90% tô cam, trên 100% tô đỏ. Còn lại âm và số dư âm có dấu ⚠. Thẻ còn dưới 20% hạn mức thì cam, âm thì đỏ." },
-  { title: "Báo cáo", body: "Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng, chọn 3 tháng, 6 tháng, 12 tháng, cả năm, hoặc từ tháng đến tháng. Chuyển khoản không tính." },
-  { title: "Xuất PDF", body: "Mở Menu rồi chọn Xuất PDF. Chọn sổ Gia đình, Cá nhân, hoặc Tổng, và chọn có in số dư hay không. Có thể in tháng đang xem, hoặc nhập số tháng (tối đa 6) để thêm các tháng trước, mỗi tháng có tổng riêng. Biểu đồ cột vẫn là 12 tháng, nét đứt là chi trung bình." },
+  { title: "Báo cáo", body: "Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng. Theo ngày chọn từ một ngày đến một ngày và cộng đúng khoảng đó. Bấm Xuất PDF để in báo cáo đang xem. Chuyển khoản không tính." },
+  { title: "Xuất PDF", body: "Trong Báo cáo bấm Xuất PDF để in phần đang xem. Menu vẫn có Xuất PDF: chọn sổ, có in số dư hay không, in tháng đang xem hoặc thêm các tháng trước (tối đa 6). Biểu đồ cột của bản đó vẫn là 12 tháng, nét đứt là chi trung bình." },
   { title: "Dữ liệu trên Supabase", body: "Sổ được lưu trên Supabase. Icon mây ở đầu trang: mây gạch chéo là mất kết nối, mây thường là đang nối. Dòng chữ bên cạnh cho biết lần đồng bộ gần nhất. Mất mạng thì máy vẫn giữ sổ và đẩy lên khi có mạng lại. Mở Menu rồi chọn Mây để đăng nhập. Cùng email trên điện thoại khác thì dùng chung một sổ." },
   { title: "Dữ liệu nằm trên máy này", body: "Khi chưa đăng nhập Mây, app không gửi số liệu đi đâu. Vẫn có thể mở Menu, chọn Sao lưu ra file JSON rồi Khôi phục trên máy kia." },
   { title: "Xóa toàn bộ dữ liệu", body: "Mở Menu, chọn Xóa toàn bộ dữ liệu để xóa hết giao dịch, danh mục, tài khoản và ngân sách, bắt đầu nhập lại từ đầu. Bản đang dùng vẫn được giữ để Hoàn tác nếu bấm nhầm. Nếu đang đăng nhập Mây, sổ trên mây cũng bị xóa theo. Nên Sao lưu trước khi xóa." },
@@ -587,20 +587,47 @@ export function App() {
       const count = Math.min(6, Math.max(1, Math.round(span) || 1));
       const blob = await buildPdf(dataRef.current, month, font, { includeBalances, scope: picked, span: count });
       const range = count > 1 ? `${shiftMonth(month, 1 - count)}-${month}` : month;
-      const filename = `thu-chi-${picked === "family" ? "gia-dinh" : picked === "personal" ? "ca-nhan" : "tong"}-${range}.pdf`;
-      const file = new File([blob], filename, { type: "application/pdf" });
-      if (canShareFile(file)) {
-        try {
-          await navigator.share({ files: [file], title: filename });
-          return;
-        } catch (error) {
-          if (error instanceof DOMException && error.name === "AbortError") return;
-        }
-      }
-      downloadBlob(blob, filename);
+      await sharePdf(blob, pdfName(picked, range));
     } catch {
       push({ kind: "msg", text: "Không xuất được PDF." });
     }
+  }
+
+  async function exportReport(request: ReportExport) {
+    pop();
+    try {
+      const { buildPdf } = await import("./pdf");
+      const font = await loadFont();
+      const end = request.kind === "month" ? request.month : request.kind === "months" ? request.endMonth : month;
+      const blob = await buildPdf(dataRef.current, end, font, {
+        includeBalances: false,
+        scope: request.scope,
+        span: request.kind === "months" ? request.span : 1,
+        spanMax: request.kind === "months" ? request.span : undefined,
+        dates: request.kind === "dates" ? { from: request.from, to: request.to } : undefined,
+      });
+      const range = request.kind === "dates"
+        ? `${request.from}-${request.to}`
+        : request.kind === "months" && request.span > 1
+          ? `${shiftMonth(request.endMonth, 1 - request.span)}-${request.endMonth}`
+          : end;
+      await sharePdf(blob, pdfName(request.scope, range));
+    } catch {
+      push({ kind: "msg", text: "Không xuất được PDF." });
+    }
+  }
+
+  async function sharePdf(blob: Blob, filename: string) {
+    const file = new File([blob], filename, { type: "application/pdf" });
+    if (canShareFile(file)) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
+    }
+    downloadBlob(blob, filename);
   }
 
   function onTitle() {
@@ -1098,7 +1125,7 @@ export function App() {
               }}
             />
           )}
-          {dialog.kind === "report" && <ReportSheet transactions={data.transactions} endMonth={month} today={todayISO()} initialScope={scope} onClose={pop} />}
+          {dialog.kind === "report" && <ReportSheet transactions={data.transactions} endMonth={month} today={todayISO()} initialScope={scope} onClose={pop} onExport={(request) => void exportReport(request)} />}
           {dialog.kind === "pdf" && <PdfSheet month={month} initialScope={scope} onClose={pop} onExport={(includeBalances, picked, span) => void exportPdf(includeBalances, picked, span)} />}
           {dialog.kind === "find" && <FindSheet data={data} onClose={pop} onOpen={openFound} />}
           {dialog.kind === "totals" && (
@@ -1826,6 +1853,11 @@ function primaryText(snapshot: AccountSnapshot): string {
 
 function accountName(data: AppData, id: string | undefined): string {
   return data.accounts.find((account) => account.id === id)?.name ?? "?";
+}
+
+function pdfName(scope: ReportScope, range: string): string {
+  const book = scope === "family" ? "gia-dinh" : scope === "personal" ? "ca-nhan" : "tong";
+  return `thu-chi-${book}-${range}.pdf`;
 }
 
 function downloadBlob(blob: Blob, filename: string) {
