@@ -46,14 +46,34 @@ describe("pdf", () => {
     expect(fourth?.transfers[0]?.amount).toBe(3_000_000);
     expect(report.days[0]?.incomeRows[0]?.amount).toBe(30_000_000);
     expect(report.categories.find((row) => row.name === "Ăn uống")?.total).toBe(50_000);
-    expect(report.trend.map((point) => point.month)).toEqual(["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]);
-    expect(report.trend.at(-1)).toMatchObject({ income: 30_000_000, expense: 1_550_000, current: true, label: "11/26" });
+    expect(report.span).toBe(1);
+    expect(report.months.map((slice) => slice.month)).toEqual(["2026-11"]);
+    expect(report.trend.map((point) => point.month)).toEqual([
+      "2025-12", "2026-01", "2026-02", "2026-03", "2026-04", "2026-05",
+      "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11",
+    ]);
+    expect(report.trend[0]?.label).toBe("12/25");
+    expect(report.trend[1]?.label).toBe("1/26");
+    expect(report.trend.at(-1)).toMatchObject({ income: 30_000_000, expense: 1_550_000, current: true, label: "T11" });
     expect(report.trend.at(-2)).toMatchObject({ income: 10_000_000, expense: 2_000_000, current: false });
+    expect(report.averageExpense).toBe((2_000_000 + 1_550_000) / 12);
     expect(report.accounts.length).toBeGreaterThan(0);
+
+    const wider = buildMonthReport(data, "2026-11", "family", 3);
+    expect(wider.spanText).toBe("3 tháng, đến tháng 11/2026");
+    expect(wider.months.map((slice) => [slice.month, slice.income, slice.expense, slice.days.length])).toEqual([
+      ["2026-09", 0, 0, 0],
+      ["2026-10", 10_000_000, 2_000_000, 2],
+      ["2026-11", 30_000_000, 1_550_000, 3],
+    ]);
+    expect(wider.income).toBe(40_000_000);
+    expect(wider.expense).toBe(3_550_000);
+    expect(wider.categories.find((row) => row.name === "Ăn uống")?.total).toBe(2_050_000);
+    expect(buildMonthReport(data, "2026-11", "family", 9).months).toHaveLength(6);
 
     const font = readFileSync(new URL("./fonts/Roboto-Regular.ttf", import.meta.url)).toString("base64");
     for (const includeBalances of [false, true]) {
-      const text = await (await buildPdf(data, "2026-11", font, { includeBalances })).text();
+      const text = await (await buildPdf(data, "2026-11", font, { includeBalances, span: includeBalances ? 3 : 1 })).text();
       expect(text.startsWith("%PDF")).toBe(true);
       expect(text).toContain("Roboto");
       expect(text).not.toContain("/DCTDecode");

@@ -65,7 +65,7 @@ const HELP: { title: string; body: string }[] = [
   { title: "Ngân sách", body: "Hạn mức chi mỗi tháng cho từng danh mục cha của sổ đang chọn. Dưới 80% bình thường, từ 80% đến 100% là Sát mức (cam), trên 100% là VƯỢT (đỏ)." },
   { title: "Cảnh báo màu", body: "Chi/Thu từ 90% tô cam, trên 100% tô đỏ. Còn lại âm và số dư âm có dấu ⚠. Thẻ còn dưới 20% hạn mức thì cam, âm thì đỏ." },
   { title: "Báo cáo", body: "Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng, chọn 3 tháng, 6 tháng, 12 tháng, cả năm, hoặc từ tháng đến tháng. Chuyển khoản không tính." },
-  { title: "Xuất PDF", body: "Mở Menu rồi chọn Xuất PDF. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xuất cả hai sổ cộng lại, và chọn có in số dư hay không. Phần 1 là tổng hợp thu chi và đường so với 6 tháng trước. Phần 2 là chi tiết từng ngày." },
+  { title: "Xuất PDF", body: "Mở Menu rồi chọn Xuất PDF. Chọn sổ Gia đình, Cá nhân, hoặc Tổng, và chọn có in số dư hay không. Có thể in tháng đang xem, hoặc nhập số tháng (tối đa 6) để thêm các tháng trước, mỗi tháng có tổng riêng. Biểu đồ cột vẫn là 12 tháng, nét đứt là chi trung bình." },
   { title: "Dữ liệu trên Supabase", body: "Sổ được lưu trên Supabase. Icon mây ở đầu trang: mây gạch chéo là mất kết nối, mây thường là đang nối. Dòng chữ bên cạnh cho biết lần đồng bộ gần nhất. Mất mạng thì máy vẫn giữ sổ và đẩy lên khi có mạng lại. Mở Menu rồi chọn Mây để đăng nhập. Cùng email trên điện thoại khác thì dùng chung một sổ." },
   { title: "Dữ liệu nằm trên máy này", body: "Khi chưa đăng nhập Mây, app không gửi số liệu đi đâu. Vẫn có thể mở Menu, chọn Sao lưu ra file JSON rồi Khôi phục trên máy kia." },
   { title: "Xóa toàn bộ dữ liệu", body: "Mở Menu, chọn Xóa toàn bộ dữ liệu để xóa hết giao dịch, danh mục, tài khoản và ngân sách, bắt đầu nhập lại từ đầu. Bản đang dùng vẫn được giữ để Hoàn tác nếu bấm nhầm. Nếu đang đăng nhập Mây, sổ trên mây cũng bị xóa theo. Nên Sao lưu trước khi xóa." },
@@ -562,13 +562,15 @@ export function App() {
     });
   }
 
-  async function exportPdf(includeBalances: boolean, picked: ReportScope) {
+  async function exportPdf(includeBalances: boolean, picked: ReportScope, span: number) {
     pop();
     try {
       const { buildPdf } = await import("./pdf");
       const font = await loadFont();
-      const blob = await buildPdf(dataRef.current, month, font, { includeBalances, scope: picked });
-      const filename = `thu-chi-${picked === "family" ? "gia-dinh" : picked === "personal" ? "ca-nhan" : "tong"}-${month}.pdf`;
+      const count = Math.min(6, Math.max(1, Math.round(span) || 1));
+      const blob = await buildPdf(dataRef.current, month, font, { includeBalances, scope: picked, span: count });
+      const range = count > 1 ? `${shiftMonth(month, 1 - count)}-${month}` : month;
+      const filename = `thu-chi-${picked === "family" ? "gia-dinh" : picked === "personal" ? "ca-nhan" : "tong"}-${range}.pdf`;
       const file = new File([blob], filename, { type: "application/pdf" });
       if (canShareFile(file)) {
         try {
@@ -1064,7 +1066,7 @@ export function App() {
             />
           )}
           {dialog.kind === "report" && <ReportSheet transactions={data.transactions} endMonth={month} today={todayISO()} initialScope={scope} onClose={pop} />}
-          {dialog.kind === "pdf" && <PdfSheet month={month} initialScope={scope} onClose={pop} onExport={(includeBalances, picked) => void exportPdf(includeBalances, picked)} />}
+          {dialog.kind === "pdf" && <PdfSheet month={month} initialScope={scope} onClose={pop} onExport={(includeBalances, picked, span) => void exportPdf(includeBalances, picked, span)} />}
           {dialog.kind === "totals" && (
             <>
               <h3>Tổng thu chi · {SCOPE_LABEL[scope]}</h3>
@@ -1381,19 +1383,49 @@ function CloudSheet({ email, onClose, onSignedIn, onSignedOut }: { email: string
   );
 }
 
-function PdfSheet({ month, initialScope, onClose, onExport }: { month: string; initialScope: LedgerScope; onClose: () => void; onExport: (includeBalances: boolean, scope: ReportScope) => void }) {
+function PdfSheet({ month, initialScope, onClose, onExport }: { month: string; initialScope: LedgerScope; onClose: () => void; onExport: (includeBalances: boolean, scope: ReportScope, span: number) => void }) {
   const [picked, setPicked] = useState<ReportScope>(initialScope);
   const [balances, setBalances] = useState(false);
+  const [many, setMany] = useState(false);
+  const [count, setCount] = useState("3");
+  const span = many ? pdfSpan(count) : 1;
   return (
     <>
       <h3>Xuất PDF</h3>
-      <small className="hint">Báo cáo {monthLabel(month)}. Phần 1 là tổng hợp thu chi, có đường so với 6 tháng trước. Phần 2 là chi tiết từng ngày.</small>
+      <small className="hint">Báo cáo {monthLabel(month)}. Biểu đồ cột là 12 tháng, nét đứt là chi trung bình. Chi tiết là tháng này, hoặc thêm các tháng trước.</small>
       <small className="hint">Sổ</small>
       <div className="seg three">
         <button type="button" className={picked === "family" ? "on p" : ""} onClick={() => setPicked("family")}>{REPORT_SCOPE_LABEL.family}</button>
         <button type="button" className={picked === "personal" ? "on p" : ""} onClick={() => setPicked("personal")}>{REPORT_SCOPE_LABEL.personal}</button>
         <button type="button" className={picked === "all" ? "on p" : ""} onClick={() => setPicked("all")}>{REPORT_SCOPE_LABEL.all}</button>
       </div>
+      <small className="hint">Chi tiết chi tiêu</small>
+      <div className="seg">
+        <button type="button" className={many ? "" : "on p"} onClick={() => setMany(false)}>Tháng này</button>
+        <button type="button" className={many ? "on p" : ""} onClick={() => setMany(true)}>Nhiều tháng</button>
+      </div>
+      {many && (
+        <>
+          <label htmlFor="pdf-span">Số tháng, tối đa 6</label>
+          <input
+            id="pdf-span"
+            inputMode="numeric"
+            value={count}
+            onChange={(event) => {
+              const digits = event.target.value.replace(/\D/g, "");
+              const last = digits.slice(-1);
+              if (!last || last === "0") {
+                setCount("");
+                return;
+              }
+              setCount(String(Math.min(6, Number(last))));
+            }}
+          />
+          <small className="hint">
+            {span > 1 ? `In ${span} tháng, đến ${monthLabel(month).toLowerCase()}.` : "Nhập từ 1 đến 6."}
+          </small>
+        </>
+      )}
       <small className="hint">Số dư tài khoản</small>
       <div className="seg">
         <button type="button" className={balances ? "" : "on p"} onClick={() => setBalances(false)}>Không xuất</button>
@@ -1401,10 +1433,16 @@ function PdfSheet({ month, initialScope, onClose, onExport }: { month: string; i
       </div>
       <div className="btns">
         <button type="button" className="b2" onClick={onClose}>Hủy</button>
-        <button type="button" className="b1" onClick={() => onExport(balances, picked)}>Xuất</button>
+        <button type="button" className="b1" onClick={() => onExport(balances, picked, span)}>Xuất</button>
       </div>
     </>
   );
+}
+
+function pdfSpan(text: string): number {
+  const value = Number(text);
+  if (!Number.isInteger(value) || value < 1) return 1;
+  return Math.min(6, value);
 }
 
 function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void }) {
