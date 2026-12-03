@@ -10,6 +10,9 @@ import {
   moveWithinDay,
   nextBuyDate,
   parseRepeat,
+  planCount,
+  planLabel,
+  planOutlook,
   recentAmounts,
   repeatLabel,
   searchExpenses,
@@ -23,6 +26,7 @@ import {
   addSub,
   deleteAccount,
   deleteCategory,
+  deletePlan,
   deleteSub,
   deleteTransaction,
   moveTransaction,
@@ -31,6 +35,7 @@ import {
   renameSub,
   saveAccount,
   saveBudgets,
+  savePlan,
   saveSplitIncome,
   saveTransaction,
   setCategoryColor,
@@ -45,7 +50,7 @@ import { SOURCE } from "./source";
 import { storageNotice } from "./browserNotice";
 import { openingSwipe, swipeEdge, type ScreenEdge } from "./edge";
 import { currentRevision, loadAppData, loadMirror, loadUndo, mirrorCurrent, rememberRevision, saveAppData, saveUndo } from "./storage";
-import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type Repeat, type ReportScope, type Tone, type Transaction, type TxType } from "./types";
+import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type Plan, type Repeat, type ReportScope, type Tone, type Transaction, type TxType } from "./types";
 
 const KIND_ICON: Record<AccountKind, string> = { bank: "🏦", ew: "📱", cash: "💵", cr: "💳" };
 /** Lúc build (Actions build khi đăng lên Pages), để biết trang đang mở là bản mới hay bản cũ còn kẹt trong cache. */
@@ -67,6 +72,7 @@ const HELP: { title: string; body: string }[] = [
   { title: "Ngân sách", body: "Hạn mức chi mỗi tháng cho từng danh mục cha của sổ đang chọn. Dưới 80% bình thường, từ 80% đến 100% là Sát mức (cam), trên 100% là VƯỢT (đỏ)." },
   { title: "Cảnh báo màu", body: "Chi/Thu từ 90% tô cam, trên 100% tô đỏ. Còn lại âm và số dư âm có dấu ⚠. Thẻ còn dưới 20% hạn mức thì cam, âm thì đỏ." },
   { title: "Báo cáo", body: "Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng. Theo ngày chọn từ một ngày đến một ngày và cộng đúng khoảng đó. Bấm Xuất PDF để in báo cáo đang xem. Chuyển khoản không tính." },
+  { title: "Khoản sẽ chi", body: "Mở Menu, chọn Khoản sẽ chi. Ghi khoản cần chi hằng tháng, hoặc vài tháng một lần. Xem tổng 1 năm, 2 năm, 3 năm. Chưa ghi vào sổ và chưa trừ số dư. Có cho cả Gia đình và Cá nhân." },
   { title: "Xuất PDF", body: "Trong Báo cáo bấm Xuất PDF để in phần đang xem. Menu vẫn có Xuất PDF: chọn sổ, có in số dư hay không, in tháng đang xem hoặc thêm các tháng trước (tối đa 6). Biểu đồ cột của bản đó vẫn là 12 tháng, nét đứt là chi trung bình." },
   { title: "Dữ liệu trên Supabase", body: "Sổ được lưu trên Supabase. Icon mây ở đầu trang: mây gạch chéo là mất kết nối, mây thường là đang nối. Dòng chữ bên cạnh cho biết lần đồng bộ gần nhất. Mất mạng thì máy vẫn giữ sổ và đẩy lên khi có mạng lại. Mở Menu rồi chọn Mây để đăng nhập. Cùng email trên điện thoại khác thì dùng chung một sổ." },
   { title: "Dữ liệu nằm trên máy này", body: "Khi chưa đăng nhập Mây, app không gửi số liệu đi đâu. Vẫn có thể mở Menu, chọn Sao lưu ra file JSON rồi Khôi phục trên máy kia." },
@@ -88,6 +94,7 @@ type Dialog =
   | { kind: "help" }
   | { kind: "menu"; side?: ScreenEdge }
   | { kind: "find" }
+  | { kind: "plans" }
   | { kind: "totals" }
   | { kind: "balances" }
   | { kind: "source" }
@@ -568,7 +575,7 @@ export function App() {
   function resetAllData() {
     push({
       kind: "yes",
-      text: "Xóa toàn bộ dữ liệu (giao dịch, danh mục, tài khoản, ngân sách) để nhập lại từ đầu? Bản đang dùng được giữ lại để hoàn tác. Nếu đang đăng nhập Mây, sổ trên mây cũng sẽ bị xóa theo.",
+      text: "Xóa toàn bộ dữ liệu (giao dịch, danh mục, tài khoản, ngân sách, khoản sẽ chi) để nhập lại từ đầu? Bản đang dùng được giữ lại để hoàn tác. Nếu đang đăng nhập Mây, sổ trên mây cũng sẽ bị xóa theo.",
       onYes: () => {
         saveUndo(dataRef.current);
         setHasUndo(true);
@@ -1128,6 +1135,7 @@ export function App() {
           {dialog.kind === "report" && <ReportSheet transactions={data.transactions} endMonth={month} today={todayISO()} initialScope={scope} onClose={pop} onExport={(request) => void exportReport(request)} />}
           {dialog.kind === "pdf" && <PdfSheet month={month} initialScope={scope} onClose={pop} onExport={(includeBalances, picked, span) => void exportPdf(includeBalances, picked, span)} />}
           {dialog.kind === "find" && <FindSheet data={data} onClose={pop} onOpen={openFound} />}
+          {dialog.kind === "plans" && <PlanSheet data={data} initialScope={scope} onClose={pop} onCommit={commit} onError={(text) => push({ kind: "msg", text })} />}
           {dialog.kind === "totals" && (
             <>
               <h3>Tổng thu chi · {SCOPE_LABEL[scope]}</h3>
@@ -1315,6 +1323,118 @@ function MenuDrawer({ side = "right", onClose, onPick, onBackup, onRestore, onRe
   );
 }
 
+function PlanSheet({ data, initialScope, onClose, onCommit, onError }: {
+  data: AppData;
+  initialScope: LedgerScope;
+  onClose: () => void;
+  onCommit: (next: AppData) => void;
+  onError: (text: string) => void;
+}) {
+  const [view, setView] = useState<ReportScope>(initialScope);
+  const [book, setBook] = useState<LedgerScope>(initialScope);
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [every, setEvery] = useState("1");
+  const [editing, setEditing] = useState<number | null>(null);
+  const plans = (data.plans ?? []).filter((plan) => view === "all" || plan.scope === view)
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, "vi") || a.id - b.id);
+  const outlook = planOutlook(data.plans ?? [], view);
+  const scopeOf = view === "all" ? book : view;
+
+  function reset() {
+    setEditing(null);
+    setName("");
+    setAmount("");
+    setEvery("1");
+    setBook(view === "all" ? initialScope : view);
+  }
+
+  function edit(plan: Plan) {
+    setEditing(plan.id);
+    setName(plan.name);
+    setAmount(formatAmountTyping(String(plan.amount)));
+    setEvery(String(plan.every));
+    setBook(plan.scope);
+    if (view !== "all") setView(plan.scope);
+  }
+
+  function onSave() {
+    const result = savePlan(data, { id: editing ?? undefined, name, amountText: amount, everyText: every, scope: scopeOf });
+    if (!result.ok) {
+      onError(result.error);
+      return;
+    }
+    onCommit(result.data);
+    setEditing(null);
+    setName("");
+    setAmount("");
+    setEvery("1");
+  }
+
+  function onDelete(id: number) {
+    onCommit(deletePlan(data, id));
+    if (editing === id) reset();
+  }
+
+  return (
+    <>
+      <h3>Khoản sẽ chi</h3>
+      <small className="hint">Ghi khoản chi lặp lại. Số 1 là hằng tháng. Tính từ tháng này. Chưa ghi vào sổ và chưa trừ số dư.</small>
+      <div className="seg three">
+        <button type="button" className={view === "family" ? "on p" : ""} onClick={() => setView("family")}>{REPORT_SCOPE_LABEL.family}</button>
+        <button type="button" className={view === "personal" ? "on p" : ""} onClick={() => setView("personal")}>{REPORT_SCOPE_LABEL.personal}</button>
+        <button type="button" className={view === "all" ? "on p" : ""} onClick={() => setView("all")}>{REPORT_SCOPE_LABEL.all}</button>
+      </div>
+      <div className="grid years">
+        {outlook.map((item) => (
+          <div className="c chi" key={item.year}>
+            <small>{item.year} năm</small>
+            <div className="v">{formatVnd(item.total)}</div>
+          </div>
+        ))}
+      </div>
+      <div>
+        {plans.map((plan) => (
+          <div className="row" key={plan.id}>
+            <div className="l">
+              <b>{plan.name}</b>
+              <small>{planLabel(plan.every)} · {formatVnd(plan.amount)}{view === "all" ? ` · ${SCOPE_LABEL[plan.scope]}` : ""}</small>
+            </div>
+            <span className="amt x">{formatVnd(plan.amount * planCount(plan.every, 1))}</span>
+            <button type="button" className="b2 mini" onClick={() => edit(plan)}>Sửa</button>
+            <button type="button" className="b2 mini" onClick={() => onDelete(plan.id)}>Xóa</button>
+          </div>
+        ))}
+        {plans.length === 0 && <small className="hint">Chưa có khoản nào.</small>}
+      </div>
+      <label htmlFor="plan-name">{editing === null ? "Tên khoản chi" : "Sửa khoản chi"}</label>
+      <input id="plan-name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
+      <label htmlFor="plan-amount">Số tiền mỗi lần</label>
+      <MoneyField id="plan-amount" value={amount} onChange={setAmount} />
+      <label htmlFor="plan-every">Cứ mấy tháng chi một lần</label>
+      <input
+        id="plan-every"
+        inputMode="numeric"
+        value={every}
+        onChange={(event) => setEvery(event.target.value.replace(/\D/g, "").slice(0, 2))}
+      />
+      <small className="hint">Từ 1 đến 36. Số 1 là hằng tháng.</small>
+      {view === "all" && (
+        <div className="seg">
+          <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>{SCOPE_LABEL.family}</button>
+          <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>{SCOPE_LABEL.personal}</button>
+        </div>
+      )}
+      <div className="btns">
+        <button type="button" className="b1" onClick={onSave}>{editing === null ? "Thêm" : "Lưu"}</button>
+        {editing !== null && <button type="button" className="b2" onClick={reset}>Hủy</button>}
+        <button type="button" className="b2" onClick={onClose}>Đóng</button>
+      </div>
+    </>
+  );
+}
+
 function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset }: {
   onClose: () => void;
   onPick: (dialog: Dialog) => void;
@@ -1344,6 +1464,10 @@ function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset }: {
       <div className="menu-list">
         <button type="button" onClick={() => onPick({ kind: "report" })}><span aria-hidden="true">📊</span> Báo cáo</button>
         <button type="button" onClick={() => onPick({ kind: "pdf" })}><span aria-hidden="true">📄</span> Xuất PDF</button>
+      </div>
+      <p className="menu-label">Dự tính</p>
+      <div className="menu-list">
+        <button type="button" onClick={() => onPick({ kind: "plans" })}><span aria-hidden="true">📅</span> Khoản sẽ chi</button>
       </div>
       <p className="menu-label">Dữ liệu</p>
       <div className="menu-list">

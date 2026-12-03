@@ -59,12 +59,22 @@ export interface Books {
   expense: Category[];
 }
 
+/** Khoản dự tính sẽ chi, chưa ghi vào sổ. `every` là số tháng giữa hai lần. 1 = hằng tháng. */
+export interface Plan {
+  id: number;
+  name: string;
+  amount: number;
+  every: number;
+  scope: LedgerScope;
+}
+
 export interface AppData {
   version: 3;
   categories: Record<LedgerScope, Books>;
   budgets: Record<LedgerScope, Record<string, number>>;
   accounts: Account[];
   transactions: Transaction[];
+  plans: Plan[];
   lastBackup?: string;
 }
 

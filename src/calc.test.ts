@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, backupAgeDays, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, recentAmounts, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, backupAgeDays, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planCount, planOutlook, recentAmounts, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
 import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, viewingMonth } from "./money";
-import { deleteAccount, moveTransaction, renameCategory, saveAccount, saveBudgets, saveSplitIncome, saveTransaction } from "./mutate";
+import { deleteAccount, deletePlan, moveTransaction, renameCategory, saveAccount, saveBudgets, savePlan, saveSplitIncome, saveTransaction } from "./mutate";
 import type { AppData, Transaction } from "./types";
 
 function must<T extends { ok: true; data: AppData } | { ok: false; error: string }>(result: T): AppData {
@@ -565,5 +565,50 @@ describe("nhắc sao lưu", () => {
   it("đếm số ngày kể từ lần sao lưu gần nhất", () => {
     expect(backupAgeDays(undefined, "2026-11-04")).toBeNull();
     expect(backupAgeDays("2026-10-01", "2026-11-04")).toBe(34);
+  });
+});
+
+describe("khoản sẽ chi", () => {
+  it("đếm số lần trong 1, 2 và 3 năm", () => {
+    expect(planCount(1, 1)).toBe(12);
+    expect(planCount(1, 2)).toBe(24);
+    expect(planCount(1, 3)).toBe(36);
+    expect([planCount(3, 1), planCount(3, 2), planCount(3, 3)]).toEqual([4, 8, 12]);
+    expect([planCount(12, 1), planCount(12, 2), planCount(12, 3)]).toEqual([1, 2, 3]);
+    expect([planCount(5, 1), planCount(5, 2), planCount(5, 3)]).toEqual([3, 5, 8]);
+  });
+
+  it("cộng outlook theo sổ và bỏ khoản đã xóa", () => {
+    let data = freshData();
+    data = must(savePlan(data, { name: "Wifi", amountText: "200000", everyText: "1", scope: "family" }));
+    data = must(savePlan(data, { name: "Bảo hiểm", amountText: "1.200.000", everyText: "12", scope: "personal" }));
+    expect(planOutlook(data.plans, "family").map((item) => item.total)).toEqual([2_400_000, 4_800_000, 7_200_000]);
+    expect(planOutlook(data.plans, "personal").map((item) => item.total)).toEqual([1_200_000, 2_400_000, 3_600_000]);
+    expect(planOutlook(data.plans, "all")[0]?.total).toBe(3_600_000);
+    const wifi = data.plans[0];
+    expect(wifi).toBeDefined();
+    data = must(savePlan(data, { id: wifi?.id, name: "Wifi nhà", amountText: "250000", everyText: "3", scope: "family" }));
+    expect(data.plans.find((plan) => plan.id === wifi?.id)).toMatchObject({ name: "Wifi nhà", amount: 250_000, every: 3 });
+    data = deletePlan(data, wifi?.id ?? 0);
+    expect(data.plans).toHaveLength(1);
+    expect(planOutlook(data.plans, "family")[0]?.total).toBe(0);
+    expect(savePlan(data, { name: "", amountText: "1000", everyText: "1", scope: "family" }).ok).toBe(false);
+    expect(savePlan(data, { name: "Xe", amountText: "1000", everyText: "40", scope: "family" }).ok).toBe(false);
+  });
+
+  it("sổ cũ không có danh sách vẫn mở được", () => {
+    const saved = freshData();
+    const loaded = normalize({
+      ...saved,
+      plans: [
+        { id: 1, name: "Học phí", amount: 500_000, every: 6, scope: "personal" },
+        { id: 2, name: "", amount: 1, every: 1 },
+        { id: 3, name: "Quá dài", amount: 1, every: 40 },
+      ],
+    });
+    expect(loaded?.plans).toEqual([{ id: 1, name: "Học phí", amount: 500_000, every: 6, scope: "personal" }]);
+    const oldBook: Record<string, unknown> = { ...saved };
+    delete oldBook.plans;
+    expect(normalize(oldBook)?.plans).toEqual([]);
   });
 });

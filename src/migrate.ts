@@ -1,6 +1,6 @@
 import { parseRepeat } from "./calc";
 import { freshData } from "./defaults";
-import type { Account, AccountKind, AppData, Books, Category, LedgerScope, Transaction, TxType } from "./types";
+import type { Account, AccountKind, AppData, Books, Category, LedgerScope, Plan, Transaction, TxType } from "./types";
 
 const KINDS = new Set<AccountKind>(["bank", "ew", "cash", "cr"]);
 const TYPES = new Set<TxType>(["t", "x", "p"]);
@@ -29,6 +29,7 @@ function fromCurrent(record: Record<string, unknown>): AppData {
   data.budgets = readBudgets(record.budgets);
   if (Array.isArray(record.accounts)) data.accounts = asAccounts(record.accounts);
   data.transactions = asTransactions(record.transactions);
+  data.plans = asPlans(record.plans);
   if (typeof record.lastBackup === "string") data.lastBackup = record.lastBackup;
   return data;
 }
@@ -166,6 +167,28 @@ function asTransaction(value: unknown): Transaction | null {
     if (repeat) tx.repeat = repeat;
   }
   return tx;
+}
+
+function asPlans(value: unknown): Plan[] {
+  if (!Array.isArray(value)) return [];
+  const plans: Plan[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    const id = numberOr(item.id, NaN);
+    const name = typeof item.name === "string" ? item.name.trim() : "";
+    const amount = numberOr(item.amount, NaN);
+    const every = numberOr(item.every, NaN);
+    if (!Number.isInteger(id) || !name || !Number.isFinite(amount) || amount <= 0) continue;
+    if (!Number.isInteger(every) || every < 1 || every > 36) continue;
+    plans.push({
+      id,
+      name: name.slice(0, 80),
+      amount,
+      every,
+      scope: item.scope === "personal" ? "personal" : "family",
+    });
+  }
+  return plans;
 }
 
 function numberOr(value: unknown, fallback: number): number {

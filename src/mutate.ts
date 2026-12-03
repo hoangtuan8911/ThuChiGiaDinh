@@ -1,4 +1,4 @@
-import { parseRepeat } from "./calc";
+import { parseRepeat, PLAN_EVERY_MAX } from "./calc";
 import type { Account, AppData, Flow, LedgerScope, Repeat, Transaction, TxType } from "./types";
 import { isAmountDraft, isIsoDate, parseAmount } from "./money";
 
@@ -298,6 +298,40 @@ export function saveBudgets(data: AppData, texts: Record<string, string>, scope:
     else delete next.budgets[scope][name];
   }
   return { ok: true, data: next };
+}
+
+export function savePlan(data: AppData, input: { id?: number; name: string; amountText: string; everyText: string; scope: LedgerScope }): Result {
+  if (isAmountDraft(input.amountText)) return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
+  const amount = parseAmount(input.amountText);
+  if (amount === null || amount <= 0) return fail("Số tiền không hợp lệ");
+  const name = input.name.trim();
+  if (!name) return fail("Nhập tên khoản chi");
+  if (name.length > 80) return fail("Tên quá dài");
+  const everyText = input.everyText.trim();
+  if (!/^\d+$/.test(everyText)) return fail("Nhập số tháng, từ 1 đến 36");
+  const every = Number(everyText);
+  if (every < 1 || every > PLAN_EVERY_MAX) return fail("Số tháng từ 1 đến 36. Số 1 là hằng tháng");
+  const next = copy(data);
+  const plans = next.plans ?? [];
+  next.plans = plans;
+  if (input.id !== undefined) {
+    const found = plans.find((plan) => plan.id === input.id);
+    if (!found) return fail("Không thấy khoản này");
+    found.name = name;
+    found.amount = amount;
+    found.every = every;
+    found.scope = input.scope;
+    return { ok: true, data: next };
+  }
+  const id = plans.reduce((max, plan) => Math.max(max, plan.id), 0) + 1;
+  plans.push({ id, name, amount, every, scope: input.scope });
+  return { ok: true, data: next };
+}
+
+export function deletePlan(data: AppData, id: number): AppData {
+  const next = copy(data);
+  next.plans = (next.plans ?? []).filter((plan) => plan.id !== id);
+  return next;
 }
 
 function nextId(data: AppData): number {

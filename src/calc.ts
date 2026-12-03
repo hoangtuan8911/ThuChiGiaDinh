@@ -1,6 +1,6 @@
 import { PALETTE } from "./defaults";
 import { dateInLedgerMonth, formatDay, formatVnd, incomeBounds, isIsoDate, monthBounds, shiftMonth } from "./money";
-import type { Account, AppData, Category, LedgerScope, Repeat, ReportScope, Tone, Transaction, TxType } from "./types";
+import type { Account, AppData, Category, LedgerScope, Plan, Repeat, ReportScope, Tone, Transaction, TxType } from "./types";
 
 export interface AccountSnapshot {
   account: Account;
@@ -599,6 +599,28 @@ export function searchExpenses(transactions: Transaction[], query: { amount: num
   return transactions
     .filter((tx) => tx.type === "x" && tx.amount === query.amount && (query.scope === "all" || tx.scope === query.scope))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
+}
+
+export const PLAN_EVERY_MAX = 36;
+
+/** Số lần chi trong `years` năm, tính lần ở tháng này. */
+export function planCount(every: number, years: number): number {
+  const step = Math.min(PLAN_EVERY_MAX, Math.max(1, Math.floor(every)));
+  const months = years * 12;
+  return Math.floor((months - 1) / step) + 1;
+}
+
+export function planLabel(every: number): string {
+  return every === 1 ? "Hằng tháng" : `${every} tháng/lần`;
+}
+
+/** Tổng tiền các khoản dự tính trong 1, 2 và 3 năm. Không ghi vào sổ. */
+export function planOutlook(plans: Plan[], scope: ReportScope): { year: 1 | 2 | 3; total: number }[] {
+  const list = scope === "all" ? plans : plans.filter((plan) => plan.scope === scope);
+  return ([1, 2, 3] as const).map((year) => ({
+    year,
+    total: list.reduce((sum, plan) => sum + plan.amount * planCount(plan.every, year), 0),
+  }));
 }
 
 export function backupAgeDays(lastBackup: string | undefined, today: string): number | null {

@@ -227,6 +227,9 @@ main { padding: 0 12px; margin-top: -10px; }
   color: var(--tx);
 }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid.years { grid-template-columns: 1fr 1fr 1fr; }
+.grid.years .c { padding: 8px; }
+.grid.years .v { font-size: 13px; word-break: keep-all; }
 .gap { margin-top: 10px; }
 .c { background: var(--card); border-radius: 14px; padding: 12px; border: 1px solid var(--bd); }
 .c small { color: var(--mu); display: block; }
@@ -279,6 +282,7 @@ button.row { font-size: 15px; font-weight: 400; border-top: 0; border-left: 0; b
 .row:last-child { border: 0; }
 .row .l { min-width: 0; flex: 1; }
 .row .l b { display: block; }
+.row .mini { flex: 0 0 auto; padding: 6px 8px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; }
 .row .l small { color: var(--mu); }
 .jump {
   display: inline-block;

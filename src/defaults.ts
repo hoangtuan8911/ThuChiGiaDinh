@@ -73,5 +73,6 @@ export function freshData(): AppData {
       { id: "a2", name: "Thẻ tín dụng", kind: "cr", opening: 0, limit: 0 },
     ],
     transactions: [],
+    plans: [],
   };
 }
