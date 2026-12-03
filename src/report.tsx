@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { daySeries, isScheduledExpense, monthSeries, monthSpan, repeatLabel, spanReport, upcomingRepurchases, type MonthPoint } from "./calc";
-import { useLang } from "./i18n";
+import { reportScopeName, scopeName, tr, useLang } from "./i18n";
 import { dateInLedgerMonth, formatDay, formatFullDay, formatVnd, monthBounds, monthLabel, monthRangeLabel, shiftMonth } from "./money";
-import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type LedgerScope, type ReportScope, type Transaction } from "./types";
+import type { LedgerScope, ReportScope, Transaction } from "./types";
 
 export type ReportExport =
   | { kind: "month"; scope: ReportScope; month: string }
@@ -12,12 +12,14 @@ export type ReportExport =
 type Mode = "month" | "range" | "dates";
 type Preset = "3" | "6" | "12" | "year";
 
-const PRESETS: { id: Preset; label: string }[] = [
-  { id: "3", label: "3 tháng" },
-  { id: "6", label: "6 tháng" },
-  { id: "12", label: "12 tháng" },
-  { id: "year", label: "Cả năm" },
-];
+const PRESETS: Preset[] = ["3", "6", "12", "year"];
+
+function presetLabel(id: Preset): string {
+  if (id === "3") return tr("3 tháng", "3 months");
+  if (id === "6") return tr("6 tháng", "6 months");
+  if (id === "12") return tr("12 tháng", "12 months");
+  return tr("Cả năm", "This year");
+}
 
 const PIE_COLORS = ["#1f6feb", "#0f766e", "#d97706", "#7c3aed", "#dc2626", "#64748b"];
 
@@ -54,21 +56,21 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
     <>
       <h3>📊 {lang === "en" ? "Report" : "Báo cáo"}</h3>
       <div className="seg three">
-        <button type="button" className={scope === "family" ? "on p" : ""} onClick={() => setScope("family")}>{REPORT_SCOPE_LABEL.family}</button>
-        <button type="button" className={scope === "personal" ? "on p" : ""} onClick={() => setScope("personal")}>{REPORT_SCOPE_LABEL.personal}</button>
-        <button type="button" className={scope === "all" ? "on p" : ""} onClick={() => setScope("all")}>{REPORT_SCOPE_LABEL.all}</button>
+        <button type="button" className={scope === "family" ? "on p" : ""} onClick={() => setScope("family")}>{reportScopeName("family")}</button>
+        <button type="button" className={scope === "personal" ? "on p" : ""} onClick={() => setScope("personal")}>{reportScopeName("personal")}</button>
+        <button type="button" className={scope === "all" ? "on p" : ""} onClick={() => setScope("all")}>{reportScopeName("all")}</button>
       </div>
       <div className="seg three">
-        <button type="button" className={mode === "month" ? "on p" : ""} onClick={() => setMode("month")}>Theo tháng</button>
-        <button type="button" className={mode === "range" ? "on p" : ""} onClick={() => setMode("range")}>Theo khoảng</button>
-        <button type="button" className={mode === "dates" ? "on p" : ""} onClick={() => setMode("dates")}>Theo ngày</button>
+        <button type="button" className={mode === "month" ? "on p" : ""} onClick={() => setMode("month")}>{tr("Theo tháng", "By month")}</button>
+        <button type="button" className={mode === "range" ? "on p" : ""} onClick={() => setMode("range")}>{tr("Theo khoảng", "By range")}</button>
+        <button type="button" className={mode === "dates" ? "on p" : ""} onClick={() => setMode("dates")}>{tr("Theo ngày", "By date")}</button>
       </div>
       <small className="hint">
-        {scope === "all" ? "Đang xem tổng cả hai sổ." : `Đang xem sổ ${REPORT_SCOPE_LABEL[scope].toLowerCase()}.`}
+        {scope === "all" ? tr("Đang xem tổng cả hai sổ.", "Showing both ledgers combined.") : tr(`Đang xem sổ ${reportScopeName(scope).toLowerCase()}.`, `Showing the ${reportScopeName(scope).toLowerCase()} ledger.`)}
         {mode === "dates"
-          ? " Cộng đúng từ ngày đã chọn đến ngày đã chọn."
-          : ` Tháng ${monthRangeLabel(mode === "month" ? dayMonth : endMonth)}. Lương về ngày 23 hoặc 24 vẫn tính vào tháng này.`}
-        {" "}Chuyển khoản không tính là thu hay chi. Cột xanh là thu, cột đỏ là chi.
+          ? tr(" Cộng đúng từ ngày đã chọn đến ngày đã chọn.", " Adds up exactly the dates you picked.")
+          : tr(` Tháng ${monthRangeLabel(mode === "month" ? dayMonth : endMonth)}. Lương về ngày 23 hoặc 24 vẫn tính vào tháng này.`, ` Month ${monthRangeLabel(mode === "month" ? dayMonth : endMonth)}. Pay on the 23rd or 24th still counts in this month.`)}
+        {tr(" Chuyển khoản không tính là thu hay chi. Cột xanh là thu, cột đỏ là chi.", " Transfers are not income or expense. Green bars are income, red bars are expense.")}
       </small>
       <BuyAgain transactions={scoped} today={today} showScope={scope === "all"} />
       {mode === "month" ? (
@@ -79,8 +81,8 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
         <DateSpan report={dateReport} today={today} from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
       )}
       <div className="btns">
-        <button type="button" className="b2" onClick={exportCurrent} disabled={mode === "dates" && !dateReport}>Xuất PDF</button>
-        <button type="button" className="b1" onClick={onClose}>Đóng</button>
+        <button type="button" className="b2" onClick={exportCurrent} disabled={mode === "dates" && !dateReport}>{tr("Xuất PDF", "Export PDF")}</button>
+        <button type="button" className="b1" onClick={onClose}>{tr("Đóng", "Close")}</button>
       </div>
     </>
   );
@@ -102,12 +104,12 @@ function MonthDays({ transactions, month, today, scope, onMonth }: { transaction
   return (
     <>
       <div className="mn sheet">
-        <button type="button" aria-label="Tháng trước" onClick={() => onMonth(shiftMonth(month, -1))}>◀</button>
+        <button type="button" aria-label={tr("Tháng trước", "Previous month")} onClick={() => onMonth(shiftMonth(month, -1))}>◀</button>
         <b>{monthLabel(month)}</b>
-        <button type="button" aria-label="Tháng sau" onClick={() => onMonth(shiftMonth(month, 1))}>▶</button>
+        <button type="button" aria-label={tr("Tháng sau", "Next month")} onClick={() => onMonth(shiftMonth(month, 1))}>▶</button>
       </div>
       {points.length === 0 ? (
-        <div className="empty">Chọn một tháng.</div>
+        <div className="empty">{tr("Chọn một tháng.", "Pick a month.")}</div>
       ) : (
         <>
           <ColumnChart
@@ -125,12 +127,12 @@ function MonthDays({ transactions, month, today, scope, onMonth }: { transaction
           <Totals income={income} expense={expense} averageLabel={lang === "en" ? "Average expense / day" : "Chi trung bình / ngày"} periods={points.length} />
           {(topExpense || topIncome) && (
             <div className="compare">
-              {topExpense && <p>Chi nhiều nhất: {formatFullDay(topExpense.date)} · {formatVnd(topExpense.expense)}</p>}
-              {topIncome && <p>Thu nhiều nhất: {formatFullDay(topIncome.date)} · {formatVnd(topIncome.income)}</p>}
+              {topExpense && <p>{tr("Chi nhiều nhất", "Highest expense")}: {formatFullDay(topExpense.date)} · {formatVnd(topExpense.expense)}</p>}
+              {topIncome && <p>{tr("Thu nhiều nhất", "Highest income")}: {formatFullDay(topIncome.date)} · {formatVnd(topIncome.income)}</p>}
             </div>
           )}
           <div className="list gap">
-            {active.length === 0 && <div className="empty">Chưa có thu chi trong tháng này.</div>}
+            {active.length === 0 && <div className="empty">{tr("Chưa có thu chi trong tháng này.", "No income or expense this month.")}</div>}
             {active.map((point) => (
               <AmountRow key={point.date} title={formatFullDay(point.date)} left={point.left} income={point.income} expense={point.expense} />
             ))}
@@ -155,28 +157,28 @@ function MonthRange({ transactions, endMonth, from, to, scope, today, onFrom, on
     <>
       <div className="presets">
         {PRESETS.map((preset) => {
-          const range = rangeFor(preset.id, to || endMonth);
+          const range = rangeFor(preset, to || endMonth);
           const on = range.from === from && range.to === to;
           return (
-            <button key={preset.id} type="button" className={on ? "on" : ""} onClick={() => { onFrom(range.from); onTo(range.to); }}>
-              {preset.label}
+            <button key={preset} type="button" className={on ? "on" : ""} onClick={() => { onFrom(range.from); onTo(range.to); }}>
+              {presetLabel(preset)}
             </button>
           );
         })}
       </div>
       <div className="g2">
         <div>
-          <label htmlFor="report-from">Từ tháng</label>
+          <label htmlFor="report-from">{tr("Từ tháng", "From month")}</label>
           <input id="report-from" type="month" value={from} onChange={(event) => onFrom(event.target.value)} />
         </div>
         <div>
-          <label htmlFor="report-to">Đến tháng</label>
+          <label htmlFor="report-to">{tr("Đến tháng", "To month")}</label>
           <input id="report-to" type="month" value={to} onChange={(event) => onTo(event.target.value)} />
         </div>
       </div>
-      {truncated && <small className="hint">Khoảng này dài hơn 4 năm. Biểu đồ vẽ 48 tháng gần nhất.</small>}
+      {truncated && <small className="hint">{tr("Khoảng này dài hơn 4 năm. Biểu đồ vẽ 48 tháng gần nhất.", "This range is longer than 4 years. The chart shows the latest 48 months.")}</small>}
       {points.length === 0 ? (
-        <div className="empty">Chọn đủ tháng bắt đầu và tháng kết thúc.</div>
+        <div className="empty">{tr("Chọn đủ tháng bắt đầu và tháng kết thúc.", "Pick a start month and an end month.")}</div>
       ) : (
         <>
           <ColumnChart
@@ -190,11 +192,11 @@ function MonthRange({ transactions, endMonth, from, to, scope, today, onFrom, on
               narrow: false,
             }))}
           />
-          <Totals income={income} expense={expense} averageLabel="Chi trung bình / tháng" periods={points.length} />
+          <Totals income={income} expense={expense} averageLabel={tr("Chi trung bình / tháng", "Average expense / month")} periods={points.length} />
           {(topExpense || topIncome || compareText) && (
             <div className="compare">
-              {topExpense && <p>Chi nhiều nhất: {monthLabel(topExpense.month)} · {formatVnd(topExpense.expense)}</p>}
-              {topIncome && <p>Thu nhiều nhất: {monthLabel(topIncome.month)} · {formatVnd(topIncome.income)}</p>}
+              {topExpense && <p>{tr("Chi nhiều nhất", "Highest expense")}: {monthLabel(topExpense.month)} · {formatVnd(topExpense.expense)}</p>}
+              {topIncome && <p>{tr("Thu nhiều nhất", "Highest income")}: {monthLabel(topIncome.month)} · {formatVnd(topIncome.income)}</p>}
               {compareText && <p>{compareText}</p>}
             </div>
           )}
@@ -215,19 +217,19 @@ function DateSpan({ report, today, from, to, onFrom, onTo }: { report: ReturnTyp
     <>
       <div className="g2">
         <div>
-          <label htmlFor="report-date-from">Từ ngày</label>
+          <label htmlFor="report-date-from">{tr("Từ ngày", "From date")}</label>
           <input id="report-date-from" type="date" value={from} onChange={(event) => onFrom(event.target.value)} />
         </div>
         <div>
-          <label htmlFor="report-date-to">Đến ngày</label>
+          <label htmlFor="report-date-to">{tr("Đến ngày", "To date")}</label>
           <input id="report-date-to" type="date" value={to} onChange={(event) => onTo(event.target.value)} />
         </div>
       </div>
       {!report ? (
-        <div className="empty">Chọn đủ ngày bắt đầu và ngày kết thúc.</div>
+        <div className="empty">{tr("Chọn đủ ngày bắt đầu và ngày kết thúc.", "Pick a start date and an end date.")}</div>
       ) : (
         <>
-          <small className="hint">{formatFullDay(report.from)} – {formatFullDay(report.to)} · {report.dayCount} ngày</small>
+          <small className="hint">{formatFullDay(report.from)} – {formatFullDay(report.to)} · {report.dayCount} {tr("ngày", "days")}</small>
           <ColumnChart
             width={report.byDay ? 40 : 48}
             items={report.chart.map((point) => ({
@@ -239,11 +241,11 @@ function DateSpan({ report, today, from, to, onFrom, onTo }: { report: ReturnTyp
               narrow: report.byDay,
             }))}
           />
-          <Totals income={report.income} expense={report.expense} averageLabel="Chi trung bình / ngày" periods={report.dayCount} />
+          <Totals income={report.income} expense={report.expense} averageLabel={tr("Chi trung bình / ngày", "Average expense / day")} periods={report.dayCount} />
           <PieChart slices={report.categories.map((row) => ({ name: row.name, total: row.total }))} />
           <h4>{lang === "en" ? "Spending by category" : "Chi theo danh mục"}</h4>
           {report.categories.length === 0 ? (
-            <div className="empty">Chưa có khoản chi trong khoảng này.</div>
+            <div className="empty">{tr("Chưa có khoản chi trong khoảng này.", "No expenses in this range.")}</div>
           ) : (
             <div className="list">
               {report.categories.map((row) => (
@@ -252,7 +254,7 @@ function DateSpan({ report, today, from, to, onFrom, onTo }: { report: ReturnTyp
                     <b>{row.name}</b>
                     <span className="amt x">−{formatVnd(row.total)}</span>
                   </div>
-                  <small>{row.percent.toFixed(0)}% tổng chi</small>
+                  <small>{row.percent.toFixed(0)}% {tr("tổng chi", "of spending")}</small>
                   {row.subs.map((child) => (
                     <div key={child.name} className="sc"><span>↳ {child.name}</span><span>{formatVnd(child.total)}</span></div>
                   ))}
@@ -261,7 +263,7 @@ function DateSpan({ report, today, from, to, onFrom, onTo }: { report: ReturnTyp
             </div>
           )}
           <div className="list gap">
-            {report.days.length === 0 && <div className="empty">Chưa có thu chi trong khoảng này.</div>}
+            {report.days.length === 0 && <div className="empty">{tr("Chưa có thu chi trong khoảng này.", "No income or expense in this range.")}</div>}
             {report.days.map((point) => (
               <AmountRow key={point.date} title={formatFullDay(point.date)} left={point.left} income={point.income} expense={point.expense} />
             ))}
@@ -277,10 +279,10 @@ function BuyAgain({ transactions, today, showScope }: { transactions: Transactio
   const total = items.reduce((sum, item) => sum + item.withinYear, 0);
   return (
     <div className="buy-again">
-      <h4>Cần mua lại</h4>
-      <small className="hint">Khoản chi đã bật Sẽ mua lại. Ước tính 12 tháng tới, chưa ghi vào sổ và chưa trừ số dư.</small>
+      <h4>{tr("Cần mua lại", "Buy again")}</h4>
+      <small className="hint">{tr("Khoản chi đã bật Sẽ mua lại. Ước tính 12 tháng tới, chưa ghi vào sổ và chưa trừ số dư.", "Expenses marked Buy again. A 12-month estimate, not posted and not taken from the balance.")}</small>
       {items.length === 0 ? (
-        <div className="empty">Chưa có. Sửa một khoản chi rồi bật Sẽ mua lại.</div>
+        <div className="empty">{tr("Chưa có. Sửa một khoản chi rồi bật Sẽ mua lại.", "None yet. Edit an expense and turn on Buy again.")}</div>
       ) : (
         <>
           <div className="list gap">
@@ -290,17 +292,17 @@ function BuyAgain({ transactions, today, showScope }: { transactions: Transactio
                   <b>{item.title}</b>
                   <small>
                     {repeatLabel(item.repeat)}
-                    {" · Lần tới "}
+                    {tr(" · Lần tới ", " · Next ")}
                     {formatFullDay(item.nextDate)}
-                    {showScope ? ` · ${SCOPE_LABEL[item.scope]}` : ""}
-                    {item.withinYear === 0 ? " · Sau 12 tháng tới" : item.withinYear > item.amount ? ` · 12 tháng ${formatVnd(item.withinYear)}` : ""}
+                    {showScope ? ` · ${scopeName(item.scope)}` : ""}
+                    {item.withinYear === 0 ? tr(" · Sau 12 tháng tới", " · After the next 12 months") : item.withinYear > item.amount ? ` · 12 ${tr("tháng", "months")} ${formatVnd(item.withinYear)}` : ""}
                   </small>
                 </div>
                 <span className="amt x">−{formatVnd(item.amount)}</span>
               </div>
             ))}
           </div>
-          <p className="buy-total">Ước tính 12 tháng tới: {formatVnd(total)}</p>
+          <p className="buy-total">{tr("Ước tính 12 tháng tới", "Estimate for the next 12 months")}: {formatVnd(total)}</p>
         </>
       )}
     </div>
@@ -407,9 +409,9 @@ function Totals({ income, expense, averageLabel, periods }: { income: number; ex
   const count = periods || 1;
   return (
     <div className="grid gap">
-      <div className="c thu"><small>Tổng thu</small><div className="v">{formatVnd(income)}</div></div>
-      <div className="c chi"><small>Tổng chi</small><div className="v">{formatVnd(expense)}</div></div>
-      <div className={`c ${left < 0 ? "bad" : "ok"}`}><small>Còn lại</small><div className="v">{left < 0 ? "⚠ " : ""}{formatVnd(left)}</div></div>
+      <div className="c thu"><small>{tr("Tổng thu", "Income")}</small><div className="v">{formatVnd(income)}</div></div>
+      <div className="c chi"><small>{tr("Tổng chi", "Expense")}</small><div className="v">{formatVnd(expense)}</div></div>
+      <div className={`c ${left < 0 ? "bad" : "ok"}`}><small>{tr("Còn lại", "Left")}</small><div className="v">{left < 0 ? "⚠ " : ""}{formatVnd(left)}</div></div>
       <div className="c"><small>{averageLabel}</small><div className="v">{formatVnd(expense / count)}</div></div>
     </div>
   );
@@ -420,7 +422,7 @@ function AmountRow({ title, left, income, expense }: { title: string; left: numb
     <div className="row">
       <div className="l">
         <b>{title}</b>
-        <small>Còn {left < 0 ? "⚠ " : ""}{formatVnd(left)}</small>
+        <small>{tr("Còn", "Left")} {left < 0 ? "⚠ " : ""}{formatVnd(left)}</small>
       </div>
       <span className="report-amts">
         <span className="amt t">+{formatVnd(income)}</span>
@@ -460,8 +462,8 @@ function peakPoint<T extends { income: number; expense: number }>(points: T[], k
 function compareExpense(last: MonthPoint, previous: MonthPoint): string {
   const delta = last.expense - previous.expense;
   const current = monthLabel(last.month);
-  const prior = monthLabel(previous.month).replace("Tháng", "tháng");
-  if (delta === 0) return `${current} chi bằng ${prior}.`;
-  const direction = delta > 0 ? "nhiều hơn" : "ít hơn";
-  return `${current} chi ${direction} ${prior} ${formatVnd(Math.abs(delta))}.`;
+  const prior = monthLabel(previous.month);
+  if (delta === 0) return tr(`${current} chi bằng ${prior}.`, `${current} spent the same as ${prior}.`);
+  const direction = delta > 0 ? tr("nhiều hơn", "more than") : tr("ít hơn", "less than");
+  return tr(`${current} chi ${direction} ${prior} ${formatVnd(Math.abs(delta))}.`, `${current} spent ${formatVnd(Math.abs(delta))} ${direction} ${prior}.`);
 }

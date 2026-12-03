@@ -43,6 +43,14 @@ export function tr(vi: string, en: string): string {
   return current === "en" ? en : vi;
 }
 
+export function scopeName(scope: "family" | "personal"): string {
+  return scope === "family" ? tr("Gia đình", "Family") : tr("Cá nhân", "Personal");
+}
+
+export function reportScopeName(scope: "family" | "personal" | "all"): string {
+  return scope === "all" ? tr("Tổng", "Combined") : scopeName(scope);
+}
+
 const CLOUD_EN: Record<string, string> = {
   "Chưa nối Supabase": "Supabase not connected",
   "Đang nối Supabase…": "Connecting to Supabase…",

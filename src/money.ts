@@ -1,3 +1,5 @@
+import { tr } from "./i18n";
+
 /** `150000`, `150.000`, `150,000`, `150k`, `1.5tr`, `1,5tr`. Rỗng hoặc không phải số → null. */
 export function parseAmount(input: string): number | null {
   let text = String(input).trim().toLowerCase().replace(/\s/g, "");
@@ -216,7 +218,7 @@ export function shiftMonth(month: string, delta: number): string {
 
 export function monthLabel(month: string): string {
   const [year, mon] = month.split("-");
-  return `Tháng ${Number(mon)}/${year}`;
+  return `${tr("Tháng", "Month")} ${Number(mon)}/${year}`;
 }
 
 /** Cả hai sổ: tháng là từ ngày 25 tháng trước đến ngày 24. */

@@ -1,6 +1,7 @@
 import { accountSnapshots, checkFigure, monthsOfCycle, parseRepeat, reconcileMove, SAVINGS_INCOME, SAVINGS_TERMS, savingsDue, savingsInterest } from "./calc";
 import { emptyPlanTable } from "./defaults";
 import type { Account, AppData, Flow, LedgerScope, PlanTable, Repeat, SavingsDeposit, SavingsInterest, Transaction, TxType } from "./types";
+import { tr } from "./i18n";
 import { isAmountDraft, isIsoDate, isMonthKey, parseAmount, parseRate } from "./money";
 
 export type Result = { ok: true; data: AppData } | { ok: false; error: string };
@@ -44,25 +45,25 @@ export interface TxInput {
 }
 
 export function saveTransaction(data: AppData, input: TxInput): Result {
-  if (isAmountDraft(input.amountText)) return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
+  if (isAmountDraft(input.amountText)) return fail(tr("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.", "Finish the number, or add k or tr."));
   const amount = parseAmount(input.amountText);
-  if (amount === null || amount <= 0) return fail("Số tiền không hợp lệ");
-  if (!isIsoDate(input.date)) return fail("Chọn ngày");
-  if (!data.accounts.length) return fail("Chưa có tài khoản — bấm 🏦 Tài khoản để thêm");
-  if (!input.accountId || !data.accounts.some((account) => account.id === input.accountId)) return fail("Chọn tài khoản");
+  if (amount === null || amount <= 0) return fail(tr("Số tiền không hợp lệ", "The amount is not valid"));
+  if (!isIsoDate(input.date)) return fail(tr("Chọn ngày", "Pick a date"));
+  if (!data.accounts.length) return fail(tr("Chưa có tài khoản — bấm 🏦 Tài khoản để thêm", "No account yet — open Accounts to add one"));
+  if (!input.accountId || !data.accounts.some((account) => account.id === input.accountId)) return fail(tr("Chọn tài khoản", "Choose an account"));
   const source = data.accounts.find((account) => account.id === input.accountId);
   const target = data.accounts.find((account) => account.id === input.toAccountId);
   if (source?.kind === "sv" && (input.type === "p" || input.type === "x")) {
-    return fail("Tiền tiết kiệm chỉ rút bằng Tất toán, trong Số dư tài khoản.");
+    return fail(tr("Tiền tiết kiệm chỉ rút bằng Tất toán, trong Số dư tài khoản.", "Savings can only be withdrawn with Settle, under Balances."));
   }
   if (input.type === "p") {
-    if (!input.toAccountId) return fail("Chọn tài khoản nhận");
-    if (input.accountId === input.toAccountId) return fail("Chọn 2 tài khoản khác nhau");
-    if (target?.kind === "sv" && !input.savings) return fail("Chọn kì hạn và lãi suất cho sổ tiết kiệm");
+    if (!input.toAccountId) return fail(tr("Chọn tài khoản nhận", "Choose the account that receives the money"));
+    if (input.accountId === input.toAccountId) return fail(tr("Chọn 2 tài khoản khác nhau", "Choose two different accounts"));
+    if (target?.kind === "sv" && !input.savings) return fail(tr("Chọn kì hạn và lãi suất cho sổ tiết kiệm", "Choose a term and a rate for the savings book"));
   } else if (!input.category || input.category === "__new__") {
-    return fail("Chọn danh mục");
+    return fail(tr("Chọn danh mục", "Choose a category"));
   }
-  if (input.type === "t" && source?.kind === "sv") return fail("Lãi tiết kiệm do app tự ghi khi đáo hạn.");
+  if (input.type === "t" && source?.kind === "sv") return fail(tr("Lãi tiết kiệm do app tự ghi khi đáo hạn.", "The app posts savings interest when the term ends."));
 
   const next = copy(data);
   const existing = input.id ? next.transactions.find((tx) => tx.id === input.id) : undefined;
@@ -113,8 +114,8 @@ export function saveSplitIncome(data: AppData, input: SplitIncomeInput): Result 
   if (familyError) return fail(familyError);
   const personalError = splitAmountError(input.personalAmount, "Cá nhân");
   if (personalError) return fail(personalError);
-  if (!input.familyCategory || input.familyCategory === "__new__") return fail("Chọn danh mục Gia đình");
-  if (!input.personalCategory || input.personalCategory === "__new__") return fail("Chọn danh mục Cá nhân");
+  if (!input.familyCategory || input.familyCategory === "__new__") return fail(tr("Chọn danh mục Gia đình", "Choose a Family category"));
+  if (!input.personalCategory || input.personalCategory === "__new__") return fail(tr("Chọn danh mục Cá nhân", "Choose a Personal category"));
   const family = saveTransaction(data, {
     type: "t",
     amountText: input.familyAmount,
@@ -141,9 +142,9 @@ export function saveSplitIncome(data: AppData, input: SplitIncomeInput): Result 
 }
 
 function splitAmountError(text: string, book: string): string | null {
-  if (isAmountDraft(text)) return `Số ${book} còn dang dở. Gõ đủ số hoặc thêm k, tr.`;
+  if (isAmountDraft(text)) return tr(`Số ${book} còn dang dở. Gõ đủ số hoặc thêm k, tr.`, `The ${book} amount is unfinished. Finish the number, or add k or tr.`);
   const amount = parseAmount(text);
-  if (amount === null || amount <= 0) return `Số ${book} không hợp lệ`;
+  if (amount === null || amount <= 0) return tr(`Số ${book} không hợp lệ`, `The ${book} amount is not valid`);
   return null;
 }
 
@@ -154,9 +155,9 @@ function splitNote(note: string, book: string): string {
 
 export function deleteTransaction(data: AppData, id: number): Result {
   const deposit = (data.deposits ?? []).find((item) => item.transferId === id);
-  if (deposit?.closed) return fail("Khoản tiết kiệm đã tất toán, không xóa chuyển khoản gốc.");
+  if (deposit?.closed) return fail(tr("Khoản tiết kiệm đã tất toán, không xóa chuyển khoản gốc.", "This savings book is settled, so the original transfer cannot be deleted."));
   if (deposit && (deposit.start !== data.transactions.find((tx) => tx.id === id)?.date || deposit.principal !== data.transactions.find((tx) => tx.id === id)?.amount)) {
-    return fail("Khoản đã đáo hạn, không xóa chuyển khoản gốc.");
+    return fail(tr("Khoản đã đáo hạn, không xóa chuyển khoản gốc.", "This term has ended, so the original transfer cannot be deleted."));
   }
   const next = copy(data);
   next.transactions = next.transactions.filter((tx) => tx.id !== id);
@@ -188,10 +189,10 @@ export function moveTransaction(data: AppData, id: number, scope: LedgerScope): 
 
 export function addCategory(data: AppData, flow: Flow, name: string, scope: LedgerScope = "family"): Result {
   const trimmed = name.trim();
-  if (!trimmed) return fail("Nhập tên");
+  if (!trimmed) return fail(tr("Nhập tên", "Enter a name"));
   const next = copy(data);
   const list = listOf(next, scope, flow);
-  if (list.some((category) => category.name === trimmed)) return fail("Đã có danh mục này");
+  if (list.some((category) => category.name === trimmed)) return fail(tr("Đã có danh mục này", "That category already exists"));
   list.push({ name: trimmed, subs: [] });
   return { ok: true, data: next };
 }
@@ -201,9 +202,9 @@ export function renameCategory(data: AppData, flow: Flow, oldName: string, newNa
   if (!trimmed || trimmed === oldName) return { ok: true, data };
   const next = copy(data);
   const list = listOf(next, scope, flow);
-  if (list.some((category) => category.name === trimmed)) return fail("Đã có danh mục này");
+  if (list.some((category) => category.name === trimmed)) return fail(tr("Đã có danh mục này", "That category already exists"));
   const category = list.find((item) => item.name === oldName);
-  if (!category) return fail("Không tìm thấy danh mục");
+  if (!category) return fail(tr("Không tìm thấy danh mục", "Category not found"));
   const type = flow === "income" ? "t" : "x";
   for (const tx of next.transactions) {
     if (tx.scope === scope && tx.type === type && tx.category === oldName) tx.category = trimmed;
@@ -234,11 +235,11 @@ export function setCategoryColor(data: AppData, flow: Flow, name: string, color:
 
 export function addSub(data: AppData, flow: Flow, parent: string, name: string, scope: LedgerScope = "family"): Result {
   const trimmed = name.trim();
-  if (!trimmed) return fail("Nhập tên");
+  if (!trimmed) return fail(tr("Nhập tên", "Enter a name"));
   const next = copy(data);
   const category = listOf(next, scope, flow).find((item) => item.name === parent);
-  if (!category) return fail("Không tìm thấy danh mục");
-  if (category.subs.includes(trimmed)) return fail("Đã có");
+  if (!category) return fail(tr("Không tìm thấy danh mục", "Category not found"));
+  if (category.subs.includes(trimmed)) return fail(tr("Đã có", "Already exists"));
   category.subs.push(trimmed);
   return { ok: true, data: next };
 }
@@ -248,10 +249,10 @@ export function renameSub(data: AppData, flow: Flow, parent: string, oldName: st
   if (!trimmed || trimmed === oldName) return { ok: true, data };
   const next = copy(data);
   const category = listOf(next, scope, flow).find((item) => item.name === parent);
-  if (!category) return fail("Không tìm thấy danh mục");
-  if (category.subs.includes(trimmed)) return fail("Đã có");
+  if (!category) return fail(tr("Không tìm thấy danh mục", "Category not found"));
+  if (category.subs.includes(trimmed)) return fail(tr("Đã có", "Already exists"));
   const index = category.subs.indexOf(oldName);
-  if (index < 0) return fail("Không tìm thấy danh mục con");
+  if (index < 0) return fail(tr("Không tìm thấy danh mục con", "Subcategory not found"));
   const type = flow === "income" ? "t" : "x";
   for (const tx of next.transactions) {
     if (tx.scope === scope && tx.type === type && tx.category === parent && tx.sub === oldName) tx.sub = trimmed;
@@ -277,20 +278,20 @@ export interface AccountInput {
 
 export function saveAccount(data: AppData, input: AccountInput): Result {
   const name = input.name.trim();
-  if (!name) return fail("Nhập tên");
+  if (!name) return fail(tr("Nhập tên", "Enter a name"));
   if (isAmountDraft(input.openingText) || (input.kind === "cr" && isAmountDraft(input.limitText))) {
-    return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
+    return fail(tr("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.", "Finish the number, or add k or tr."));
   }
   const current = input.id ? data.accounts.find((account) => account.id === input.id) : undefined;
   if (current?.kind === "sv" && input.kind !== "sv" && (data.deposits ?? []).some((deposit) => deposit.accountId === current.id && !deposit.closed)) {
-    return fail("Đang có sổ tiết kiệm, không đổi loại tài khoản.");
+    return fail(tr("Đang có sổ tiết kiệm, không đổi loại tài khoản.", "This account has a savings book, so its type cannot change."));
   }
   const opening = input.openingText.trim() ? parseAmount(input.openingText) : 0;
-  if (opening === null) return fail("Số dư không hợp lệ");
+  if (opening === null) return fail(tr("Số dư không hợp lệ", "The balance is not valid"));
   let limit = 0;
   if (input.kind === "cr") {
     const parsed = input.limitText.trim() ? parseAmount(input.limitText) : 0;
-    if (parsed === null || parsed < 0) return fail("Hạn mức không hợp lệ");
+    if (parsed === null || parsed < 0) return fail(tr("Hạn mức không hợp lệ", "The limit is not valid"));
     limit = parsed;
   }
   const next = copy(data);
@@ -309,7 +310,7 @@ export function saveAccount(data: AppData, input: AccountInput): Result {
 
 export function deleteAccount(data: AppData, id: string): Result {
   if (data.transactions.some((tx) => tx.accountId === id || tx.toAccountId === id)) {
-    return fail("Tài khoản đã có giao dịch, không xóa được");
+    return fail(tr("Tài khoản đã có giao dịch, không xóa được", "This account has entries and cannot be deleted"));
   }
   const next = copy(data);
   next.accounts = next.accounts.filter((account) => account.id !== id);
@@ -323,9 +324,9 @@ export function saveBudgets(data: AppData, texts: Record<string, string>, scope:
       delete next.budgets[scope][name];
       continue;
     }
-    if (isAmountDraft(text)) return fail(`Ngân sách "${name}" còn dang dở. Gõ đủ số hoặc thêm k, tr.`);
+    if (isAmountDraft(text)) return fail(tr(`Ngân sách "${name}" còn dang dở. Gõ đủ số hoặc thêm k, tr.`, `The budget for "${name}" is unfinished. Finish the number, or add k or tr.`));
     const amount = parseAmount(text);
-    if (amount === null) return fail(`Ngân sách "${name}" không hợp lệ`);
+    if (amount === null) return fail(tr(`Ngân sách "${name}" không hợp lệ`, `The budget for "${name}" is not valid`));
     if (amount > 0) next.budgets[scope][name] = amount;
     else delete next.budgets[scope][name];
   }
@@ -344,22 +345,22 @@ function ensureTable(data: AppData): PlanTable {
 }
 
 export function savePlan(data: AppData, input: { id?: number; name: string; amountText: string; everyText: string; unit: "month" | "year"; start: string; scope: LedgerScope }): Result {
-  if (isAmountDraft(input.amountText)) return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
+  if (isAmountDraft(input.amountText)) return fail(tr("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.", "Finish the number, or add k or tr."));
   const amount = parseAmount(input.amountText);
-  if (amount === null || amount <= 0) return fail("Số tiền không hợp lệ");
+  if (amount === null || amount <= 0) return fail(tr("Số tiền không hợp lệ", "The amount is not valid"));
   const name = input.name.trim();
-  if (!name) return fail("Nhập tên khoản chi");
-  if (name.length > 80) return fail("Tên quá dài");
+  if (!name) return fail(tr("Nhập tên khoản chi", "Enter an expense name"));
+  if (name.length > 80) return fail(tr("Tên quá dài", "The name is too long"));
   const every = monthsOfCycle(input.everyText, input.unit);
   if (every === null) {
-    return fail(input.unit === "year" ? "Số năm từ 1 đến 5" : "Số tháng từ 1 đến 60. 60 tháng là 5 năm");
+    return fail(input.unit === "year" ? tr("Số năm từ 1 đến 5", "Years must be from 1 to 5") : tr("Số tháng từ 1 đến 60. 60 tháng là 5 năm", "Months must be from 1 to 60. 60 months is 5 years"));
   }
-  if (!isMonthKey(input.start)) return fail("Chọn tháng bắt đầu");
+  if (!isMonthKey(input.start)) return fail(tr("Chọn tháng bắt đầu", "Pick a start month"));
   const next = copy(data);
   const table = ensureTable(next);
   if (input.id !== undefined) {
     const found = table.items.find((item) => item.id === input.id);
-    if (!found) return fail("Không thấy khoản này");
+    if (!found) return fail(tr("Không thấy khoản này", "That item was not found"));
     found.name = name;
     found.amount = amount;
     found.every = every;
@@ -381,8 +382,8 @@ export function deletePlan(data: AppData, id: number): AppData {
 
 export function renamePlanTable(data: AppData, name: string): Result {
   const trimmed = name.trim();
-  if (!trimmed) return fail("Nhập tên bảng");
-  if (trimmed.length > 40) return fail("Tên bảng quá dài");
+  if (!trimmed) return fail(tr("Nhập tên bảng", "Enter a table name"));
+  if (trimmed.length > 40) return fail(tr("Tên bảng quá dài", "The table name is too long"));
   const next = copy(data);
   const table = ensureTable(next);
   table.name = trimmed;
@@ -393,9 +394,9 @@ export function setPlanIncome(data: AppData, scope: LedgerScope, amountText: str
   const text = amountText.trim();
   let amount = 0;
   if (text) {
-    if (isAmountDraft(text)) return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
+    if (isAmountDraft(text)) return fail(tr("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.", "Finish the number, or add k or tr."));
     const parsed = parseAmount(text);
-    if (parsed === null || parsed < 0) return fail("Thu dự kiến không hợp lệ");
+    if (parsed === null || parsed < 0) return fail(tr("Thu dự kiến không hợp lệ", "Planned income is not valid"));
     amount = parsed;
   }
   const next = copy(data);
@@ -439,7 +440,7 @@ export function duplicatePlanTable(data: AppData): AppData {
 
 export function deletePlanTable(data: AppData): Result {
   const next = copy(data);
-  if ((next.planTables ?? []).length <= 1) return fail("Còn một bảng thì không xóa. Xóa từng khoản nếu muốn để trống.");
+  if ((next.planTables ?? []).length <= 1) return fail(tr("Còn một bảng thì không xóa. Xóa từng khoản nếu muốn để trống.", "The last table cannot be deleted. Delete the items if you want it empty."));
   const active = ensureTable(next).id;
   next.planTables = next.planTables.filter((table) => table.id !== active);
   next.activePlanId = next.planTables[0].id;
@@ -454,19 +455,19 @@ export function openPlanTable(data: AppData, id: number): AppData {
 }
 
 function attachDeposit(data: AppData, tx: Transaction, input: { months: number; rateText: string; interest: SavingsInterest; payoutAccountId: string }, previous?: Transaction): Result {
-  if (!SAVINGS_TERMS.includes(input.months as (typeof SAVINGS_TERMS)[number])) return fail("Chọn kì hạn 3, 6, 9, 12 hoặc 24 tháng");
+  if (!SAVINGS_TERMS.includes(input.months as (typeof SAVINGS_TERMS)[number])) return fail(tr("Chọn kì hạn 3, 6, 9, 12 hoặc 24 tháng", "Choose a term of 3, 6, 9, 12 or 24 months"));
   const rate = parseRate(input.rateText);
-  if (rate === null) return fail("Nhập lãi suất %/năm. Ví dụ 5,5");
+  if (rate === null) return fail(tr("Nhập lãi suất %/năm. Ví dụ 5,5", "Enter a yearly rate. For example 5.5"));
   if (input.interest === "payout") {
-    if (!input.payoutAccountId || input.payoutAccountId === tx.toAccountId) return fail("Chọn tài khoản nhận lãi");
-    if (!data.accounts.some((account) => account.id === input.payoutAccountId)) return fail("Chọn tài khoản nhận lãi");
+    if (!input.payoutAccountId || input.payoutAccountId === tx.toAccountId) return fail(tr("Chọn tài khoản nhận lãi", "Choose the account that receives the interest"));
+    if (!data.accounts.some((account) => account.id === input.payoutAccountId)) return fail(tr("Chọn tài khoản nhận lãi", "Choose the account that receives the interest"));
   }
   const deposits = data.deposits ?? [];
   data.deposits = deposits;
   const found = deposits.find((item) => item.transferId === tx.id);
-  if (found?.closed) return fail("Khoản tiết kiệm đã tất toán, không sửa được");
+  if (found?.closed) return fail(tr("Khoản tiết kiệm đã tất toán, không sửa được", "This savings book is settled and cannot be edited"));
   if (found && previous && (found.start !== previous.date || found.principal !== previous.amount)) {
-    return fail("Khoản đã đáo hạn, không sửa chuyển khoản này.");
+    return fail(tr("Khoản đã đáo hạn, không sửa chuyển khoản này.", "This term has ended, so this transfer cannot be edited."));
   }
   const payoutAccountId = input.interest === "payout" ? input.payoutAccountId : undefined;
   if (found) {
@@ -498,9 +499,9 @@ function attachDeposit(data: AppData, tx: Transaction, input: { months: number; 
 function detachDeposit(data: AppData, transferId: number, previous?: Transaction): Result {
   const found = (data.deposits ?? []).find((item) => item.transferId === transferId);
   if (!found) return { ok: true, data };
-  if (found.closed) return fail("Khoản tiết kiệm đã tất toán, không sửa được");
+  if (found.closed) return fail(tr("Khoản tiết kiệm đã tất toán, không sửa được", "This savings book is settled and cannot be edited"));
   if (previous && (found.start !== previous.date || found.principal !== previous.amount)) {
-    return fail("Khoản đã đáo hạn, không sửa chuyển khoản này.");
+    return fail(tr("Khoản đã đáo hạn, không sửa chuyển khoản này.", "This term has ended, so this transfer cannot be edited."));
   }
   data.deposits = data.deposits.filter((item) => item.transferId !== transferId);
   return { ok: true, data };
@@ -551,18 +552,18 @@ export function rollSavings(data: AppData, today: string): AppData {
 }
 
 export function settleSavings(data: AppData, input: { depositId: number; toAccountId: string; interestText: string; date: string; today: string }): Result {
-  if (!isIsoDate(input.date) || !isIsoDate(input.today) || input.date > input.today) return fail("Chọn ngày tất toán, không chọn ngày mai");
-  if (isAmountDraft(input.interestText)) return fail("Số lãi còn dang dở. Gõ đủ số hoặc thêm k, tr.");
+  if (!isIsoDate(input.date) || !isIsoDate(input.today) || input.date > input.today) return fail(tr("Chọn ngày tất toán, không chọn ngày mai", "Pick a settlement date, not a future date"));
+  if (isAmountDraft(input.interestText)) return fail(tr("Số lãi còn dang dở. Gõ đủ số hoặc thêm k, tr.", "Finish the interest, or add k or tr."));
   const interest = input.interestText.trim() ? parseAmount(input.interestText) : null;
-  if (interest === null || interest < 0) return fail("Nhập số lãi. Nếu không có lãi thì nhập 0.");
+  if (interest === null || interest < 0) return fail(tr("Nhập số lãi. Nếu không có lãi thì nhập 0.", "Enter the interest. If there is none, enter 0."));
   const next = copy(data);
   const deposit = (next.deposits ?? []).find((item) => item.id === input.depositId && !item.closed);
-  if (!deposit) return fail("Không thấy sổ tiết kiệm đang gửi");
-  if (input.date < deposit.start) return fail("Ngày tất toán không trước ngày gửi");
-  if (input.toAccountId === deposit.accountId) return fail("Chọn tài khoản nhận tiền khác sổ tiết kiệm");
+  if (!deposit) return fail(tr("Không thấy sổ tiết kiệm đang gửi", "No open savings book was found"));
+  if (input.date < deposit.start) return fail(tr("Ngày tất toán không trước ngày gửi", "The settlement date cannot be before the deposit date"));
+  if (input.toAccountId === deposit.accountId) return fail(tr("Chọn tài khoản nhận tiền khác sổ tiết kiệm", "Choose an account other than the savings book"));
   const payout = next.accounts.find((account) => account.id === input.toAccountId);
-  if (!payout) return fail("Chọn tài khoản nhận tiền");
-  if (payout.kind === "sv") return fail("Không tất toán vào một sổ tiết kiệm khác");
+  if (!payout) return fail(tr("Chọn tài khoản nhận tiền", "Choose the account that receives the money"));
+  if (payout.kind === "sv") return fail(tr("Không tất toán vào một sổ tiết kiệm khác", "Do not settle into another savings book"));
   next.transactions.push({
     id: nextId(next),
     type: "p",
@@ -605,23 +606,23 @@ export function reconcileAccount(data: AppData, input: {
   category: string;
   otherAccountId: string;
 }): Result {
-  if (isAmountDraft(input.actualText)) return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
+  if (isAmountDraft(input.actualText)) return fail(tr("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.", "Finish the number, or add k or tr."));
   const actual = input.actualText.trim() ? parseAmount(input.actualText) : null;
-  if (actual === null || actual < 0) return fail("Nhập số đang thấy. Không còn tiền thì nhập 0.");
-  if (!isIsoDate(input.date) || !isIsoDate(input.today) || input.date > input.today) return fail("Chọn ngày đối soát, không chọn ngày mai");
+  if (actual === null || actual < 0) return fail(tr("Nhập số đang thấy. Không còn tiền thì nhập 0.", "Type the figure you see. If it is empty, type 0."));
+  if (!isIsoDate(input.date) || !isIsoDate(input.today) || input.date > input.today) return fail(tr("Chọn ngày đối soát, không chọn ngày mai", "Pick a reconcile date, not a future date"));
   const account = data.accounts.find((item) => item.id === input.accountId);
-  if (!account) return fail("Chọn tài khoản");
-  if (account.kind === "sv") return fail("Sổ tiết kiệm đối soát bằng Tất toán.");
+  if (!account) return fail(tr("Chọn tài khoản", "Choose an account"));
+  if (account.kind === "sv") return fail(tr("Sổ tiết kiệm đối soát bằng Tất toán.", "Reconcile a savings book with Settle."));
   const snapshot = accountSnapshots(data, input.today).find((item) => item.account.id === account.id);
-  if (!snapshot) return fail("Chọn tài khoản");
+  if (!snapshot) return fail(tr("Chọn tài khoản", "Choose an account"));
   const byDebt = account.kind === "cr" && !(account.limit && account.limit > 0);
   const move = reconcileMove(checkFigure(snapshot), actual, byDebt);
-  if (!move) return fail("Số đã khớp, không cần điều chỉnh.");
+  if (!move) return fail(tr("Số đã khớp, không cần điều chỉnh.", "It already matches. No adjustment is needed."));
   const next = copy(data);
   if (input.how === "transfer") {
     const other = next.accounts.find((item) => item.id === input.otherAccountId);
-    if (!other || other.id === account.id) return fail("Chọn tài khoản còn lại");
-    if (other.kind === "sv") return fail("Không chuyển vào sổ tiết kiệm ở đây. Hãy dùng Chuyển khoản.");
+    if (!other || other.id === account.id) return fail(tr("Chọn tài khoản còn lại", "Choose the other account"));
+    if (other.kind === "sv") return fail(tr("Không chuyển vào sổ tiết kiệm ở đây. Hãy dùng Chuyển khoản.", "Do not transfer into savings here. Use Transfer."));
     const from = move.type === "x" ? account.id : other.id;
     const to = move.type === "x" ? other.id : account.id;
     return saveTransaction(next, {
@@ -637,10 +638,10 @@ export function reconcileAccount(data: AppData, input: {
     });
   }
   const category = input.category.trim();
-  if (!category) return fail("Chọn danh mục");
+  if (!category) return fail(tr("Chọn danh mục", "Choose a category"));
   const list = listOf(next, input.scope, move.type === "t" ? "income" : "expense");
   if (!list.some((item) => item.name === category)) {
-    if (category !== ADJUST_CATEGORY) return fail("Chọn danh mục");
+    if (category !== ADJUST_CATEGORY) return fail(tr("Chọn danh mục", "Choose a category"));
     list.push({ name: ADJUST_CATEGORY, subs: [] });
   }
   return saveTransaction(next, {

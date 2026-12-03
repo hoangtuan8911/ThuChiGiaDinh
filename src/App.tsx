@@ -32,7 +32,7 @@ import {
 } from "./calc";
 import { freshData } from "./defaults";
 import fontUrl from "./fonts/Roboto-Regular.ttf?url";
-import { getLang, setLang, tr, trCloud, useLang } from "./i18n";
+import { getLang, reportScopeName, scopeName, setLang, tr, trCloud, useLang } from "./i18n";
 import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, shortVnd, todayISO, viewingMonth } from "./money";
 import {
   ADJUST_CATEGORY,
@@ -73,36 +73,38 @@ import { SOURCE } from "./source";
 import { storageNotice } from "./browserNotice";
 import { openingSwipe, swipeEdge, type ScreenEdge } from "./edge";
 import { currentRevision, loadAppData, loadMirror, loadUndo, mirrorCurrent, rememberRevision, saveAppData, saveUndo } from "./storage";
-import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type PlanItem, type Repeat, type ReportScope, type SavingsInterest, type Tone, type Transaction, type TxType } from "./types";
+import { SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type PlanItem, type Repeat, type ReportScope, type SavingsInterest, type Tone, type Transaction, type TxType } from "./types";
 
 const KIND_ICON: Record<AccountKind, string> = { bank: "🏦", ew: "📱", cash: "💵", cr: "💳", sv: "🪙" };
 /** Lúc build (Actions build khi đăng lên Pages), để biết trang đang mở là bản mới hay bản cũ còn kẹt trong cache. */
 const BUILD_TIME = __BUILD_TIME__;
 
-const HELP: { title: string; body: string }[] = [
-  { title: "Hai sổ", body: "Gạt trái là Gia đình (nền sáng), gạt phải là Cá nhân (nền tối). Trên điện thoại công tắc ở cuối màn hình. Trên máy tính công tắc ở đầu trang. Bấm đúng phía đang chọn thì không đổi. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ." },
-  { title: "Mở menu", body: "Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái." },
-  { title: "Sẽ mua lại", body: "Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần." },
-  { title: "Nhập liệu ngay trên trang chủ", body: "Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ." },
-  { title: "Chia lương", body: "Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó." },
-  { title: "Sửa, xóa, sắp xếp", body: "Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch để đưa lên form. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước." },
-  { title: "Tìm khoản đã chi", body: "Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng để mở khoản đó ra sửa." },
-  { title: "Chuyển tháng", body: "Nút ◀ ▶ đổi tháng đang xem. Cả sổ Gia đình và Cá nhân tính một tháng từ ngày 25 tháng trước đến ngày 24. Lương về sớm vào ngày 23 hoặc 24 vẫn tính vào tháng mới, không rơi xuống tháng trước. Từ ngày 25 thì đang ở tháng kế. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng." },
-  { title: "Tổng thu chi và số dư", body: "Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ. Trong Số dư, mục Đối soát hiện số sổ và hạn mức khả dụng của thẻ. Nhập số thật. Số thật ít hơn thì ghi chi vào một danh mục, hoặc chuyển sang tài khoản khác. Số thật nhiều hơn thì ghi thu, hoặc chuyển từ tài khoản khác vào. Phần lệch là cả một khoản, không tách từng món đã quên." },
-  { title: "Danh mục", body: "Mỗi sổ có danh mục riêng. Thêm, đổi tên, đổi màu, xóa danh mục cha và danh mục con của sổ đang chọn. Đổi tên cập nhật giao dịch cũ và ngân sách của sổ đó. Xóa danh mục không xóa giao dịch cũ." },
-  { title: "Tài khoản", body: "Ngân hàng, ví điện tử, tiền mặt, thẻ tín dụng và tiết kiệm. Thẻ nhập dư nợ ban đầu và hạn mức. Khả dụng = hạn mức − dư nợ, không cộng vào số dư các tài khoản khác. Tiết kiệm để số dư ban đầu bằng 0, tiền vào bằng chuyển khoản. Tài khoản đã có giao dịch thì không xóa được." },
-  { title: "Chuyển khoản", body: "Dùng để trả thẻ hoặc chuyển giữa các tài khoản. Không tính là thu hay chi. Chuyển vào tiết kiệm thì chọn kì hạn, lãi suất mỗi năm, và lãi nhập gốc hay trả về tài khoản khác. App tự chia lãi suất cho 12 tháng. Sau ngày đáo hạn, mở app là lãi được ghi và sổ tự đáo hạn. Đúng ngày đáo hạn thì chưa tự ghi, để còn tất toán. Rút sớm thì vào Số dư, bấm Tất toán, nhập tài khoản nhận và số lãi ngân hàng báo." },
-  { title: "Ngân sách", body: "Hạn mức chi mỗi tháng cho từng danh mục cha của sổ đang chọn. Dưới 80% bình thường, từ 80% đến 100% là Sát mức (cam), trên 100% là VƯỢT (đỏ)." },
-  { title: "Cảnh báo màu", body: "Chi/Thu từ 90% tô cam, trên 100% tô đỏ. Còn lại âm và số dư âm có dấu ⚠. Thẻ còn dưới 20% hạn mức thì cam, âm thì đỏ." },
-  { title: "Báo cáo", body: "Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng. Theo ngày chọn từ một ngày đến một ngày và cộng đúng khoảng đó. Bấm Xuất PDF để in báo cáo đang xem. Chuyển khoản không tính." },
-  { title: "Khoản sẽ chi", body: "Mở Menu, chọn Khoản sẽ chi. Ghi khoản hằng tháng, hoặc sau một số tháng hay một số năm, tối đa 5 năm. Chọn tháng bắt đầu để khoản không rơi vào tháng khác. Nhập thu dự kiến để thấy tháng nào chi nhiều và tháng nào chi vượt thu. Biểu đồ cột và đường nối cho thấy số chi từng tháng, để nhìn mức tăng giảm. Xuất PDF cũng vẽ biểu đồ đó, kèm số tiền từng tháng. Lưu được nhiều bảng, mở lại để sửa. Chưa ghi vào sổ và chưa trừ số dư. Khác với Sẽ mua lại trên từng khoản chi." },
-  { title: "Xuất PDF", body: "Trong Báo cáo bấm Xuất PDF để in phần đang xem. Menu vẫn có Xuất PDF: chọn sổ, có in số dư hay không, in tháng đang xem hoặc thêm các tháng trước (tối đa 6). Biểu đồ cột của bản đó vẫn là 12 tháng, nét đứt là chi trung bình." },
-  { title: "Dữ liệu trên Supabase", body: "Sổ được lưu trên Supabase. Icon mây ở đầu trang: mây gạch chéo là mất kết nối, mây thường là đang nối. Dòng chữ bên cạnh cho biết lần đồng bộ gần nhất. Mất mạng thì máy vẫn giữ sổ và đẩy lên khi có mạng lại. Mở Menu rồi chọn Mây để đăng nhập. Cùng email trên điện thoại khác thì dùng chung một sổ." },
-  { title: "Dữ liệu nằm trên máy này", body: "Khi chưa đăng nhập Mây, app không gửi số liệu đi đâu. Vẫn có thể mở Menu, chọn Sao lưu ra file JSON rồi Khôi phục trên máy kia." },
-  { title: "Xóa toàn bộ dữ liệu", body: "Mở Menu, chọn Xóa toàn bộ dữ liệu để xóa hết giao dịch, danh mục, tài khoản và ngân sách, bắt đầu nhập lại từ đầu. Bản đang dùng vẫn được giữ để Hoàn tác nếu bấm nhầm. Nếu đang đăng nhập Mây, sổ trên mây cũng bị xóa theo. Nên Sao lưu trước khi xóa." },
-  { title: "Dữ liệu có thể mất", body: "Trên iPhone, Chrome, Safari và icon Màn hình chính là ba sổ khác nhau. Sổ nhập trong Chrome không hiện khi mở icon. Muốn đưa sang icon: trong Chrome mở Menu, bấm Sao lưu, mở icon, mở Menu, bấm Khôi phục. Sau đó chỉ nhập ở một chỗ. Tab Riêng tư, Zalo hoặc Facebook cũng là sổ khác." },
-  { title: "Xem mã nguồn", body: "Nhấn Ctrl+Alt+T, hoặc chạm ba lần vào tiêu đề." },
-];
+function helpArticles(): { title: string; body: string }[] {
+  return [
+  { title: tr("Hai sổ", "Two ledgers"), body: tr("Gạt trái là Gia đình (nền sáng), gạt phải là Cá nhân (nền tối). Trên điện thoại công tắc ở cuối màn hình. Trên máy tính công tắc ở đầu trang. Bấm đúng phía đang chọn thì không đổi. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ.", "Left is Family (light). Right is Personal (dark). On a phone the switch sits at the bottom. On a computer it sits in the header. Tapping the side that is already selected does nothing. Each ledger has its own categories, budgets and entries. Account balances are shared.") },
+  { title: tr("Mở menu", "Open the menu"), body: tr("Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái.", "On a phone, swipe in from the left or right edge, or tap Menu. On a computer the menu is the left column.") },
+  { title: tr("Sẽ mua lại", "Buy again"), body: tr("Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần.", "On an expense, turn on Buy again and pick 1 to 11 months or 1 to 5 years. Optional. Old entries can be edited too, on either ledger. The report lists the next date and a 12-month estimate. The ledger still stores the purchase once.") },
+  { title: tr("Nhập liệu ngay trên trang chủ", "Enter it on the home page"), body: tr("Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ.", "Pick Family or Personal, then Income, Expense or Transfer. Pick the category and account first. The amount is last and adds thousand dots. Amounts used for that category sit above the field; tap one to fill it again. 50k and 1.5tr still work. An expense dated after today is planned: it is in the ledger but not taken from the account until that day.") },
+  { title: tr("Chia lương", "Split pay"), body: tr("Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó.", "Choose Income, then Split pay across both ledgers. Enter the Family share and the Personal share, and pick one account. The account goes up by the total, once. Each ledger counts only its share. Edit or delete a share from that ledger.") },
+  { title: tr("Sửa, xóa, sắp xếp", "Edit, delete, reorder"), body: tr("Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch để đưa lên form. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước.", "This week’s entries show at once. Other weeks are one income and expense line; tap Show to open them. Tap an entry to put it on the form. ▲ ▼ swaps it with the next entry on the same day. Move to Personal or Family sends it to the other ledger, including old entries.") },
+  { title: tr("Tìm khoản đã chi", "Find an expense"), body: tr("Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng để mở khoản đó ra sửa.", "Tap Find under Entries, or open the menu and choose Find an expense. Type the amount to see if it was recorded. Pick Family, Personal, or Both. Tap a row to edit it.") },
+  { title: tr("Chuyển tháng", "Change month"), body: tr("Nút ◀ ▶ đổi tháng đang xem. Cả sổ Gia đình và Cá nhân tính một tháng từ ngày 25 tháng trước đến ngày 24. Lương về sớm vào ngày 23 hoặc 24 vẫn tính vào tháng mới, không rơi xuống tháng trước. Từ ngày 25 thì đang ở tháng kế. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng.", "◀ ▶ changes the month. Both ledgers run from the 25th of the previous month through the 24th. Pay on the 23rd or 24th still counts in the new month. From the 25th you are in the next month. Balances are up to today and do not follow the month.") },
+  { title: tr("Tổng thu chi và số dư", "Totals and balances"), body: tr("Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ. Trong Số dư, mục Đối soát hiện số sổ và hạn mức khả dụng của thẻ. Nhập số thật. Số thật ít hơn thì ghi chi vào một danh mục, hoặc chuyển sang tài khoản khác. Số thật nhiều hơn thì ghi thu, hoặc chuyển từ tài khoản khác vào. Phần lệch là cả một khoản, không tách từng món đã quên.", "Open the menu and choose Income and expense or Balances. Totals follow the month and ledger you are viewing. Balances are up to today and shared. Under Balances, Reconcile shows the book figure and the card’s available limit. Type the real figure. If it is lower, record an expense or a transfer out. If it is higher, record income or a transfer in. The gap is one entry, not each forgotten item.") },
+  { title: tr("Danh mục", "Categories"), body: tr("Mỗi sổ có danh mục riêng. Thêm, đổi tên, đổi màu, xóa danh mục cha và danh mục con của sổ đang chọn. Đổi tên cập nhật giao dịch cũ và ngân sách của sổ đó. Xóa danh mục không xóa giao dịch cũ.", "Each ledger has its own categories. Add, rename, recolor or delete parent and child categories for the ledger you are viewing. Renaming updates old entries and that ledger’s budget. Deleting a category does not delete old entries.") },
+  { title: tr("Tài khoản", "Accounts"), body: tr("Ngân hàng, ví điện tử, tiền mặt, thẻ tín dụng và tiết kiệm. Thẻ nhập dư nợ ban đầu và hạn mức. Khả dụng = hạn mức − dư nợ, không cộng vào số dư các tài khoản khác. Tiết kiệm để số dư ban đầu bằng 0, tiền vào bằng chuyển khoản. Tài khoản đã có giao dịch thì không xóa được.", "Bank, e-wallet, cash, credit card and savings. A card has an opening balance owed and a limit. Available = limit − owed, and is not added to the other balances. Leave a savings opening balance at 0; money goes in by transfer. An account with entries cannot be deleted.") },
+  { title: tr("Chuyển khoản", "Transfers"), body: tr("Dùng để trả thẻ hoặc chuyển giữa các tài khoản. Không tính là thu hay chi. Chuyển vào tiết kiệm thì chọn kì hạn, lãi suất mỗi năm, và lãi nhập gốc hay trả về tài khoản khác. App tự chia lãi suất cho 12 tháng. Sau ngày đáo hạn, mở app là lãi được ghi và sổ tự đáo hạn. Đúng ngày đáo hạn thì chưa tự ghi, để còn tất toán. Rút sớm thì vào Số dư, bấm Tất toán, nhập tài khoản nhận và số lãi ngân hàng báo.", "Use this to pay a card or move money between accounts. It is not income or expense. A transfer into savings needs a term, a yearly rate, and whether interest compounds or pays out to another account. The app splits the rate across 12 months. After the due date, opening the app posts the interest and closes the term. On the due date itself it waits, so you can still settle early. To withdraw early, open Balances, tap Settle, and enter the account and the interest the bank reported.") },
+  { title: tr("Ngân sách", "Budget"), body: tr("Hạn mức chi mỗi tháng cho từng danh mục cha của sổ đang chọn. Dưới 80% bình thường, từ 80% đến 100% là Sát mức (cam), trên 100% là VƯỢT (đỏ).", "A monthly spending limit for each parent category of the ledger you are viewing. Under 80% is normal, 80% to 100% is Near limit (amber), over 100% is OVER (red).") },
+  { title: tr("Cảnh báo màu", "Color warnings"), body: tr("Chi/Thu từ 90% tô cam, trên 100% tô đỏ. Còn lại âm và số dư âm có dấu ⚠. Thẻ còn dưới 20% hạn mức thì cam, âm thì đỏ.", "Expense over income turns amber from 90% and red over 100%. A negative remainder or balance shows ⚠. A card under 20% of its limit is amber, and red if it goes negative.") },
+  { title: tr("Báo cáo", "Reports"), body: tr("Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng. Theo ngày chọn từ một ngày đến một ngày và cộng đúng khoảng đó. Bấm Xuất PDF để in báo cáo đang xem. Chuyển khoản không tính.", "Open the menu and choose Reports. Pick Family, Personal, or Combined. By month draws each day. By range draws each month. By date adds up exactly the dates you pick. Export PDF prints the report you are viewing. Transfers are not counted.") },
+  { title: tr("Khoản sẽ chi", "Planned spending"), body: tr("Mở Menu, chọn Khoản sẽ chi. Ghi khoản hằng tháng, hoặc sau một số tháng hay một số năm, tối đa 5 năm. Chọn tháng bắt đầu để khoản không rơi vào tháng khác. Nhập thu dự kiến để thấy tháng nào chi nhiều và tháng nào chi vượt thu. Biểu đồ cột và đường nối cho thấy số chi từng tháng, để nhìn mức tăng giảm. Xuất PDF cũng vẽ biểu đồ đó, kèm số tiền từng tháng. Lưu được nhiều bảng, mở lại để sửa. Chưa ghi vào sổ và chưa trừ số dư. Khác với Sẽ mua lại trên từng khoản chi.", "Open the menu and choose Planned spending. Record a monthly item, or one every few months or years, up to 5 years. Pick the start month so it lands in the right month. Enter planned income to see heavy months and months over income. The columns and the line show each month’s expense. The PDF draws the same chart with the amounts. You can keep several tables. Nothing is posted and nothing is taken from the balance. This is separate from Buy again on a single expense.") },
+  { title: tr("Xuất PDF", "Export PDF"), body: tr("Trong Báo cáo bấm Xuất PDF để in phần đang xem. Menu vẫn có Xuất PDF: chọn sổ, có in số dư hay không, in tháng đang xem hoặc thêm các tháng trước (tối đa 6). Biểu đồ cột của bản đó vẫn là 12 tháng, nét đứt là chi trung bình.", "In Reports, Export PDF prints what you are viewing. The menu also has Export PDF: pick the ledger, whether to include balances, and this month or up to 6 earlier months. That chart is still 12 months, and the dashed line is average expense.") },
+  { title: tr("Dữ liệu trên Supabase", "Data on Supabase"), body: tr("Sổ được lưu trên Supabase. Icon mây ở đầu trang: mây gạch chéo là mất kết nối, mây thường là đang nối. Dòng chữ bên cạnh cho biết lần đồng bộ gần nhất. Mất mạng thì máy vẫn giữ sổ và đẩy lên khi có mạng lại. Mở Menu rồi chọn Mây để đăng nhập. Cùng email trên điện thoại khác thì dùng chung một sổ.", "The ledger is stored on Supabase. The cloud icon in the header is crossed out when disconnected and plain when connected. The line beside it is the last sync. Offline, the device keeps the book and sends it when the network returns. Open the menu and choose Cloud to sign in. The same email on another phone shares this book.") },
+  { title: tr("Dữ liệu nằm trên máy này", "Data stays on this device"), body: tr("Khi chưa đăng nhập Mây, app không gửi số liệu đi đâu. Vẫn có thể mở Menu, chọn Sao lưu ra file JSON rồi Khôi phục trên máy kia.", "Until you sign in to the cloud, the app sends nothing away. You can still open the menu, back up a JSON file, and restore it on the other device.") },
+  { title: tr("Xóa toàn bộ dữ liệu", "Delete all data"), body: tr("Mở Menu, chọn Xóa toàn bộ dữ liệu để xóa hết giao dịch, danh mục, tài khoản và ngân sách, bắt đầu nhập lại từ đầu. Bản đang dùng vẫn được giữ để Hoàn tác nếu bấm nhầm. Nếu đang đăng nhập Mây, sổ trên mây cũng bị xóa theo. Nên Sao lưu trước khi xóa.", "Open the menu and choose Delete all data to clear entries, categories, accounts and budgets and start over. The current copy is kept so you can undo. If you are signed in to the cloud, that copy is deleted too. Back up first.") },
+  { title: tr("Dữ liệu có thể mất", "Data can be missing"), body: tr("Trên iPhone, Chrome, Safari và icon Màn hình chính là ba sổ khác nhau. Sổ nhập trong Chrome không hiện khi mở icon. Muốn đưa sang icon: trong Chrome mở Menu, bấm Sao lưu, mở icon, mở Menu, bấm Khôi phục. Sau đó chỉ nhập ở một chỗ. Tab Riêng tư, Zalo hoặc Facebook cũng là sổ khác.", "On an iPhone, Chrome, Safari and the Home Screen icon are three different books. What you enter in Chrome does not show on the icon. To move it: in Chrome open the menu, back up, open the icon, open the menu, and restore. After that, enter data in one place only. A private tab, Zalo or Facebook is another book too.") },
+  { title: tr("Xem mã nguồn", "View the source"), body: tr("Nhấn Ctrl+Alt+T, hoặc chạm ba lần vào tiêu đề.", "Press Ctrl+Alt+T, or tap the title three times.") },
+  ];
+}
 
 type Dialog =
   | { kind: "msg"; text: string }
@@ -277,7 +279,7 @@ export function App() {
     if (!cloudConfig() || !(await currentEmail())) return null;
     if (!navigator.onLine) {
       markCloudDown();
-      return "Mất kết nối Supabase.";
+      return tr("Mất kết nối Supabase.", "Supabase disconnected.");
     }
     if (!quiet) setCloudSyncing(true);
     const gen = ++uploadGen.current;
@@ -288,7 +290,7 @@ export function App() {
     } catch {
       if (gen !== uploadGen.current) return null;
       markCloudDown();
-      return "Mất kết nối Supabase.";
+      return tr("Mất kết nối Supabase.", "Supabase disconnected.");
     }
     if (gen !== uploadGen.current) return null;
     if (!quiet) setCloudSyncing(false);
@@ -317,7 +319,7 @@ export function App() {
     }
     if (!navigator.onLine) {
       markCloudDown();
-      return "Mất kết nối Supabase.";
+      return tr("Mất kết nối Supabase.", "Supabase disconnected.");
     }
     cloudBusy.current = true;
     if (!quiet) setCloudSyncing(true);
@@ -350,7 +352,7 @@ export function App() {
       return null;
     } catch {
       markCloudDown();
-      return "Mất kết nối Supabase.";
+      return tr("Mất kết nối Supabase.", "Supabase disconnected.");
     } finally {
       cloudBusy.current = false;
       if (!quiet) setCloudSyncing(false);
@@ -591,7 +593,7 @@ export function App() {
     const file = new File([blob], filename, { type: "application/json" });
     if (canShareFile(file)) {
       try {
-        await navigator.share({ files: [file], title: "Sao lưu Thu Chi Gia Đình" });
+        await navigator.share({ files: [file], title: tr("Sao lưu Thu Chi Gia Đình", "Thu Chi Gia Đình backup") });
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         downloadBlob(blob, filename);
@@ -609,12 +611,12 @@ export function App() {
     try {
       const next = normalize(JSON.parse(await file.text()) as unknown);
       if (!next) {
-        push({ kind: "msg", text: "File không đúng định dạng sổ thu chi." });
+        push({ kind: "msg", text: tr("File không đúng định dạng sổ thu chi.", "This file is not a ledger backup.") });
         return;
       }
       push({
         kind: "yes",
-        text: "Khôi phục sẽ ghi đè sổ hiện tại. Bản đang dùng được giữ lại để hoàn tác.",
+        text: tr("Khôi phục sẽ ghi đè sổ hiện tại. Bản đang dùng được giữ lại để hoàn tác.", "Restore replaces the current ledger. The current copy is kept so you can undo."),
         onYes: () => {
           saveUndo(dataRef.current);
           setHasUndo(true);
@@ -623,14 +625,14 @@ export function App() {
         },
       });
     } catch {
-      push({ kind: "msg", text: "Không đọc được file." });
+      push({ kind: "msg", text: tr("Không đọc được file.", "Could not read the file.") });
     }
   }
 
   function resetAllData() {
     push({
       kind: "yes",
-      text: "Xóa toàn bộ dữ liệu (giao dịch, danh mục, tài khoản, ngân sách, khoản sẽ chi, sổ tiết kiệm) để nhập lại từ đầu? Bản đang dùng được giữ lại để hoàn tác. Nếu đang đăng nhập Mây, sổ trên mây cũng sẽ bị xóa theo.",
+      text: tr("Xóa toàn bộ dữ liệu (giao dịch, danh mục, tài khoản, ngân sách, khoản sẽ chi, sổ tiết kiệm) để nhập lại từ đầu? Bản đang dùng được giữ lại để hoàn tác. Nếu đang đăng nhập Mây, sổ trên mây cũng sẽ bị xóa theo.", "Delete every entry, category, account, budget, plan and savings book and start over? The current copy is kept so you can undo. If you are signed in to the cloud, that copy is deleted too."),
       onYes: () => {
         saveUndo(dataRef.current);
         setHasUndo(true);
@@ -651,7 +653,7 @@ export function App() {
       const range = count > 1 ? `${shiftMonth(month, 1 - count)}-${month}` : month;
       await sharePdf(blob, pdfName(picked, range));
     } catch {
-      push({ kind: "msg", text: "Không xuất được PDF." });
+      push({ kind: "msg", text: tr("Không xuất được PDF.", "Could not export the PDF.") });
     }
   }
 
@@ -677,7 +679,7 @@ export function App() {
           : end;
       await sharePdf(blob, pdfName(request.scope, range));
     } catch {
-      push({ kind: "msg", text: "Không xuất được PDF." });
+      push({ kind: "msg", text: tr("Không xuất được PDF.", "Could not export the PDF.") });
     }
   }
 
@@ -689,7 +691,7 @@ export function App() {
       const blob = await buildPlanPdf({ table, scope: picked, from: month, years, fontBase64: font });
       await sharePdf(blob, `dong-tien-${picked}-${month}-${years}nam.pdf`);
     } catch {
-      push({ kind: "msg", text: "Không xuất được PDF." });
+      push({ kind: "msg", text: tr("Không xuất được PDF.", "Could not export the PDF.") });
     }
   }
 
@@ -782,7 +784,7 @@ export function App() {
               className={`scope-switch ${scope}`}
               role="switch"
               aria-checked={scope === "personal"}
-              aria-label={scope === "family" ? "Đang sổ Gia đình, gạt sang Cá nhân" : "Đang sổ Cá nhân, gạt sang Gia đình"}
+              aria-label={scope === "family" ? tr("Đang sổ Gia đình, gạt sang Cá nhân", "Family ledger, switch to Personal") : tr("Đang sổ Cá nhân, gạt sang Gia đình", "Personal ledger, switch to Family")}
               onClick={() => chooseScope(scope === "family" ? "personal" : "family")}
             >
               <i />
@@ -807,24 +809,24 @@ export function App() {
           <div className="build-time">{tr("Cập nhật lúc", "Updated")}: {formatDateTime(BUILD_TIME)}</div>
         </div>
         <div className="mn">
-          <button type="button" aria-label="Tháng trước" onClick={() => setMonth((value) => shiftMonth(value, -1))}>◀</button>
+          <button type="button" aria-label={tr("Tháng trước", "Previous month")} onClick={() => setMonth((value) => shiftMonth(value, -1))}>◀</button>
           <b>
             {monthLabel(month)}
             <small>{monthRangeLabel(month)}</small>
           </b>
-          <button type="button" aria-label="Tháng sau" onClick={() => setMonth((value) => shiftMonth(value, 1))}>▶</button>
+          <button type="button" aria-label={tr("Tháng sau", "Next month")} onClick={() => setMonth((value) => shiftMonth(value, 1))}>▶</button>
         </div>
       </header>
       <main>
         {storageWarning && <div className="banner keep">{storageWarning}</div>}
         {(age === null || age >= 30) && (
           <button type="button" className="banner" onClick={() => void backup()}>
-            {age === null ? "Chưa sao lưu lần nào — Sao lưu ngay" : `Đã ${age} ngày chưa sao lưu — Sao lưu ngay`}
+            {age === null ? tr("Chưa sao lưu lần nào — Sao lưu ngay", "No backup yet — Back up now") : tr(`Đã ${age} ngày chưa sao lưu — Sao lưu ngay`, `${age} days since the last backup — Back up now`)}
           </button>
         )}
         {hasUndo && (
           <div className="undo-bar">
-            <span>Đã khôi phục. Có thể quay lại sổ trước đó.</span>
+            <span>{tr("Đã khôi phục. Có thể quay lại sổ trước đó.", "Restored. You can go back to the previous ledger.")}</span>
             <button type="button" onClick={() => {
               const previous = loadUndo();
               saveUndo(null);
@@ -833,8 +835,8 @@ export function App() {
                 commit(previous);
                 blank(rememberedType, previous);
               }
-            }}>Hoàn tác</button>
-            <button type="button" onClick={() => { saveUndo(null); setHasUndo(false); }}>Giữ bản này</button>
+            }}>{tr("Hoàn tác", "Undo")}</button>
+            <button type="button" onClick={() => { saveUndo(null); setHasUndo(false); }}>{tr("Giữ bản này", "Keep this one")}</button>
           </div>
         )}
         <div className="desk">
@@ -858,10 +860,10 @@ export function App() {
           </div>
           {type === "t" && editing === null && (
             <button type="button" className={split ? "split-toggle on" : "split-toggle"} onClick={toggleSplit}>
-              {split ? "Đang chia lương hai sổ" : "Chia lương hai sổ"}
+              {split ? tr("Đang chia lương hai sổ", "Splitting pay across both ledgers") : tr("Chia lương hai sổ", "Split pay across both ledgers")}
             </button>
           )}
-          {splitting && <small className="hint">Một khoản về một tài khoản. Mỗi sổ chỉ ghi phần của sổ đó.</small>}
+          {splitting && <small className="hint">{tr("Một khoản về một tài khoản. Mỗi sổ chỉ ghi phần của sổ đó.", "One payment into one account. Each ledger records only its share.")}</small>}
           {type !== "p" && !splitting && (
             <div className="g2">
               <div>
@@ -876,7 +878,7 @@ export function App() {
                   const currentFlow: Flow = type === "t" ? "income" : "expense";
                   push({
                     kind: "ask",
-                    title: "Tên danh mục mới",
+                    title: tr("Tên danh mục mới", "New category name"),
                     onOk: (name) => {
                       const trimmed = name.trim();
                       if (!trimmed) return;
@@ -892,7 +894,7 @@ export function App() {
                   });
                 }}>
                   {categoryOptions.map((name) => <option key={name} value={name}>{name}</option>)}
-                  <option value="__new__">＋ Thêm danh mục mới…</option>
+                  <option value="__new__">{tr("＋ Thêm danh mục mới…", "＋ Add a category…")}</option>
                 </select>
               </div>
               <div>
@@ -907,7 +909,7 @@ export function App() {
                   const parentName = category;
                   push({
                     kind: "ask",
-                    title: "Tên danh mục con",
+                    title: tr("Tên danh mục con", "New subcategory name"),
                     onOk: (name) => {
                       const trimmed = name.trim();
                       if (!trimmed) return;
@@ -921,9 +923,9 @@ export function App() {
                     },
                   });
                 }}>
-                  <option value="">— không —</option>
+                  <option value="">{tr("— không —", "— none —")}</option>
                   {subOptions.map((name) => <option key={name} value={name}>{name}</option>)}
-                  <option value="__new__">＋ Thêm danh mục con…</option>
+                  <option value="__new__">{tr("＋ Thêm danh mục con…", "＋ Add a subcategory…")}</option>
                 </select>
               </div>
             </div>
@@ -932,7 +934,7 @@ export function App() {
             <div>
               <label>{accountLabel}</label>
               <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-                <option value="">— Chọn tài khoản —</option>
+                <option value="">{tr("— Chọn tài khoản —", "— Choose an account —")}</option>
                 {sourceAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
               </select>
             </div>
@@ -940,7 +942,7 @@ export function App() {
               <div>
                 <label>{tr("Đến tài khoản", "To account")}</label>
                 <select value={toAccountId} onChange={(event) => setToAccountId(event.target.value)}>
-                  <option value="">— Chọn tài khoản —</option>
+                  <option value="">{tr("— Chọn tài khoản —", "— Choose an account —")}</option>
                   {data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
                 </select>
               </div>
@@ -952,7 +954,7 @@ export function App() {
             )}
           </div>
           {type === "x" && date > today && (
-            <small className="hint">Dự kiến chi trước. Khoản đã ghi vào sổ, chưa trừ tài khoản. Đến ngày {formatFullDay(date)} mới trừ.</small>
+            <small className="hint">{tr(`Dự kiến chi trước. Khoản đã ghi vào sổ, chưa trừ tài khoản. Đến ngày ${formatFullDay(date)} mới trừ.`, `Planned ahead. It is on the ledger, and the account is charged on ${formatFullDay(date)}.`)}</small>
           )}
           {type === "p" && (
             <>
@@ -962,22 +964,22 @@ export function App() {
           )}
           {savingTarget && (
             <>
-              <label htmlFor="saving-term">Kì hạn</label>
+              <label htmlFor="saving-term">{tr("Kì hạn", "Term")}</label>
               <select id="saving-term" value={termMonths} onChange={(event) => setTermMonths(Number(event.target.value))}>
-                {SAVINGS_TERMS.map((months) => <option key={months} value={months}>{months} tháng</option>)}
+                {SAVINGS_TERMS.map((months) => <option key={months} value={months}>{months} {tr("tháng", "months")}</option>)}
               </select>
-              <label htmlFor="saving-rate">Lãi suất %/năm</label>
+              <label htmlFor="saving-rate">{tr("Lãi suất %/năm", "Interest % / year")}</label>
               <input id="saving-rate" inputMode="decimal" value={rateText} onChange={(event) => setRateText(event.target.value)} />
-              <small className="hint">App chia cho 12 rồi nhân với số tháng và số tiền gửi.</small>
+              <small className="hint">{tr("App chia cho 12 rồi nhân với số tháng và số tiền gửi.", "The app divides the yearly rate by 12, then multiplies by the months and the amount.")}</small>
               <div className="seg">
-                <button type="button" className={interestMode === "compound" ? "on p" : ""} onClick={() => setInterestMode("compound")}>Lãi nhập gốc</button>
-                <button type="button" className={interestMode === "payout" ? "on p" : ""} onClick={() => setInterestMode("payout")}>Lãi về tài khoản</button>
+                <button type="button" className={interestMode === "compound" ? "on p" : ""} onClick={() => setInterestMode("compound")}>{tr("Lãi nhập gốc", "Compound")}</button>
+                <button type="button" className={interestMode === "payout" ? "on p" : ""} onClick={() => setInterestMode("payout")}>{tr("Lãi về tài khoản", "Pay out")}</button>
               </div>
               {interestMode === "payout" && (
                 <>
-                  <label htmlFor="saving-payout">Tài khoản nhận lãi</label>
+                  <label htmlFor="saving-payout">{tr("Tài khoản nhận lãi", "Account that receives interest")}</label>
                   <select id="saving-payout" value={payoutId} onChange={(event) => setPayoutId(event.target.value)}>
-                    <option value="">— Chọn tài khoản —</option>
+                    <option value="">{tr("— Chọn tài khoản —", "— Choose an account —")}</option>
                     {data.accounts.filter((account) => account.kind !== "sv" && account.id !== toAccountId).map((account) => (
                       <option key={account.id} value={account.id}>{account.name}</option>
                     ))}
@@ -986,9 +988,9 @@ export function App() {
               )}
               {savingPreview !== null && /^\d{4}-\d{2}-\d{2}$/.test(date) && (
                 <small className="hint">
-                  Lãi đủ hạn {formatVnd(savingPreview)}. Đáo hạn {formatFullDay(savingsDue({ id: 0, accountId: toAccountId, transferId: 0, principal: typedAmount ?? 0, start: date, months: termMonths, rate: savingRate ?? 0, interest: interestMode, scope }))}.
-                  {interestMode === "compound" ? " Sau hạn, lãi cộng vào gốc và tự gửi tiếp." : " Sau hạn, gốc gửi tiếp, lãi ghi vào mục thu của tài khoản nhận."}
-                  {" "}Đúng ngày đáo hạn thì chưa tự ghi, để còn tất toán.
+                  {tr("Lãi đủ hạn", "Interest at maturity")} {formatVnd(savingPreview)}. {tr("Đáo hạn", "Matures")} {formatFullDay(savingsDue({ id: 0, accountId: toAccountId, transferId: 0, principal: typedAmount ?? 0, start: date, months: termMonths, rate: savingRate ?? 0, interest: interestMode, scope }))}.
+                  {interestMode === "compound" ? tr(" Sau hạn, lãi cộng vào gốc và tự gửi tiếp.", " After that, interest is added to the principal and the term rolls on.") : tr(" Sau hạn, gốc gửi tiếp, lãi ghi vào mục thu của tài khoản nhận.", " After that, the principal rolls on and the interest is recorded as income in the receiving account.")}
+                  {tr(" Đúng ngày đáo hạn thì chưa tự ghi, để còn tất toán.", " On the maturity date itself nothing is posted yet, so you can still close it early.")}
                 </small>
               )}
             </>
@@ -998,15 +1000,15 @@ export function App() {
           {type === "x" && (
             <>
               <button type="button" className={repeat ? "split-toggle on buy" : "split-toggle"} onClick={() => setRepeat(repeat ? null : { every: 1, unit: "month" })}>
-                {repeat ? "Sẽ mua lại" : "Sẽ mua lại (không bắt buộc)"}
+                {repeat ? tr("Sẽ mua lại", "Buy again") : tr("Sẽ mua lại (không bắt buộc)", "Buy again (optional)")}
               </button>
               {repeat && (
                 <>
-                  <label htmlFor="repeat-every">Bao lâu một lần</label>
+                  <label htmlFor="repeat-every">{tr("Bao lâu một lần", "How often")}</label>
                   <div className="repeat-row">
                     <select
                       id="repeat-every"
-                      aria-label="Số"
+                      aria-label={tr("Số", "Count")}
                       value={repeat.every}
                       onChange={(event) => setRepeat({ ...repeat, every: Number(event.target.value) })}
                     >
@@ -1015,12 +1017,12 @@ export function App() {
                       ))}
                     </select>
                     <div className="seg">
-                      <button type="button" className={repeat.unit === "month" ? "on x" : ""} onClick={() => setRepeat({ unit: "month", every: Math.min(repeat.every, 11) })}>Tháng</button>
-                      <button type="button" className={repeat.unit === "year" ? "on x" : ""} onClick={() => setRepeat({ unit: "year", every: Math.min(repeat.every, 5) })}>Năm</button>
+                      <button type="button" className={repeat.unit === "month" ? "on x" : ""} onClick={() => setRepeat({ unit: "month", every: Math.min(repeat.every, 11) })}>{tr("Tháng", "Months")}</button>
+                      <button type="button" className={repeat.unit === "year" ? "on x" : ""} onClick={() => setRepeat({ unit: "year", every: Math.min(repeat.every, 5) })}>{tr("Năm", "Years")}</button>
                     </div>
                   </div>
                   {/^\d{4}-\d{2}-\d{2}$/.test(date) && (
-                    <small className="hint">{repeatLabel(repeat)}. Lần tới {formatFullDay(nextBuyDate(date, repeat, todayISO()))}. Chưa ghi thêm giao dịch.</small>
+                    <small className="hint">{repeatLabel(repeat)}. {tr("Lần tới", "Next")} {formatFullDay(nextBuyDate(date, repeat, todayISO()))}. {tr("Chưa ghi thêm giao dịch.", "No extra entry is written yet.")}</small>
                   )}
                 </>
               )}
@@ -1029,7 +1031,7 @@ export function App() {
           {splitting ? (
             <>
               <ShareBox
-                title="Phần Gia đình"
+                title={tr("Phần Gia đình", "Family share")}
                 tone="family"
                 names={familyNames}
                 category={familyCategory}
@@ -1039,7 +1041,7 @@ export function App() {
                 suggestions={recentAmounts(data.transactions, { scope: "family", type: "t", category: familyCategory })}
               />
               <ShareBox
-                title="Phần Cá nhân"
+                title={tr("Phần Cá nhân", "Personal share")}
                 tone="personal"
                 names={personalNames}
                 category={personalCategory}
@@ -1048,13 +1050,13 @@ export function App() {
                 onAmount={setPersonalAmount}
                 suggestions={recentAmounts(data.transactions, { scope: "personal", type: "t", category: personalCategory })}
               />
-              {splitTotal > 0 && <div className="share-total">Về tài khoản {formatVnd(splitTotal)}</div>}
+              {splitTotal > 0 && <div className="share-total">{tr("Về tài khoản", "Into the account")} {formatVnd(splitTotal)}</div>}
             </>
           ) : (
             <>
               <label htmlFor="amount">{tr("Số tiền", "Amount")}</label>
               {suggestions.length > 0 && (
-                <div className="amt-picks" aria-label="Số đã nhập">
+                <div className="amt-picks" aria-label={tr("Số đã nhập", "Amounts used before")}>
                   {suggestions.map((value) => (
                     <button
                       type="button"
@@ -1079,7 +1081,7 @@ export function App() {
                 const id = editing;
                 push({
                   kind: "yes",
-                  text: "Xóa giao dịch này?",
+                  text: tr("Xóa giao dịch này?", "Delete this entry?"),
                   onYes: () => {
                     const result = deleteTransaction(dataRef.current, id);
                     if (!result.ok) {
@@ -1090,7 +1092,7 @@ export function App() {
                     blank(rememberedType, result.data);
                   },
                 });
-              }}>Xóa</button>
+              }}>{tr("Xóa", "Delete")}</button>
             )}
             <button type="button" className="b1" onClick={onSave} disabled={!canSave}>{tr("Lưu", "Save")}</button>
           </div>
@@ -1101,21 +1103,21 @@ export function App() {
         </div>
         <div className={showBook ? "desk-feed on" : "desk-feed"}>
         <Fold
-          label="Chi tiết theo mục"
+          label={tr("Chi tiết theo mục", "By category")}
           income={totals.income}
           expense={totals.expense}
           open={catsOpen}
           onToggle={() => setCatsOpen((open) => !open)}
         >
           <div className="list">
-            {spends.length === 0 && <div className="empty">Chưa có khoản chi</div>}
+            {spends.length === 0 && <div className="empty">{tr("Chưa có khoản chi", "No expenses yet")}</div>}
             {spends.map((row) => (
               <div key={row.name} className={`cat ${row.tone === "bad" ? "ov" : ""}`}>
                 <div className="h">
                   <b>
                     <i className="dot" style={{ background: categoryColor(colors, row.name) }} />
                     {row.name}
-                    {row.tag && <span className={`tag ${row.tag === "VƯỢT" ? "ov" : "w"}`}>{row.tag}</span>}
+                    {row.tag && <span className={`tag ${row.tag === "VƯỢT" ? "ov" : "w"}`}>{row.tag === "VƯỢT" ? tr("VƯỢT", "OVER") : tr("Sát mức", "Near limit")}</span>}
                   </b>
                   <span className="amt x">{formatVnd(row.total)}</span>
                 </div>
@@ -1131,14 +1133,14 @@ export function App() {
           </div>
         </Fold>
         <div className="tx-head">
-          <h2>Giao dịch · {SCOPE_LABEL[scope]}</h2>
-          <button type="button" onClick={() => push({ kind: "find" })}>Tìm</button>
+          <h2>{tr("Giao dịch", "Entries")} · {scopeName(scope)}</h2>
+          <button type="button" onClick={() => push({ kind: "find" })}>{tr("Tìm", "Find")}</button>
         </div>
-        {ahead > 0 && <small className="hint">Dự kiến chưa trừ tài khoản: {formatVnd(ahead)}. Đến đúng ngày mới trừ.</small>}
-        {weeks.buckets.length === 0 && <div className="list"><div className="empty">Chưa có giao dịch trong sổ {SCOPE_LABEL[scope].toLowerCase()}. Nhập ở form phía trên.</div></div>}
+        {ahead > 0 && <small className="hint">{tr("Dự kiến chưa trừ tài khoản", "Planned, not charged yet")}: {formatVnd(ahead)}. {tr("Đến đúng ngày mới trừ.", "The account is charged on that day.")}</small>}
+        {weeks.buckets.length === 0 && <div className="list"><div className="empty">{tr(`Chưa có giao dịch trong sổ ${SCOPE_LABEL[scope].toLowerCase()}. Nhập ở form phía trên.`, `No entries in the ${scopeName(scope).toLowerCase()} ledger yet. Add one in the form above.`)}</div></div>}
         {weeks.buckets.map((bucket) => {
           const open = weekOpen[bucket.start] ?? bucket.start === weeks.currentStart;
-          const label = bucket.start === weeks.currentStart ? "Tuần này" : `${formatDay(bucket.start)}–${formatDay(bucket.end)}`;
+          const label = bucket.start === weeks.currentStart ? tr("Tuần này", "This week") : `${formatDay(bucket.start)}–${formatDay(bucket.end)}`;
           return (
             <Fold
               key={bucket.start}
@@ -1149,7 +1151,7 @@ export function App() {
               onToggle={() => setWeekOpen((current) => ({ ...current, [bucket.start]: !open }))}
             >
               <div className="list">
-                {bucket.transactions.length === 0 && <div className="empty">Chưa có giao dịch trong tuần này.</div>}
+                {bucket.transactions.length === 0 && <div className="empty">{tr("Chưa có giao dịch trong tuần này.", "Nothing in this week yet.")}</div>}
                 {bucket.transactions.map((tx) => (
                   <div key={tx.id} className="row" style={{ borderLeft: `4px solid ${tx.type === "p" ? "var(--pri)" : categoryColor(colors, tx.category)}` }} onClick={() => beginEdit(tx)}>
                     <div className="l">
@@ -1160,16 +1162,16 @@ export function App() {
                         {tx.note ? ` · ${tx.note}` : ""}
                         {tx.repeat ? ` · ${repeatLabel(tx.repeat)}` : ""}
                         {depositTerm(data, tx)}
-                        {isScheduledExpense(tx, today) ? " · Dự kiến, chưa trừ tài khoản" : ""}
+                        {isScheduledExpense(tx, today) ? tr(" · Dự kiến, chưa trừ tài khoản", " · Planned, not charged yet") : ""}
                       </small>
                       <button type="button" className="jump" onClick={(event) => { event.stopPropagation(); moveScope(tx.id); }}>
-                        Chuyển sang {scope === "family" ? "Cá nhân" : "Gia đình"}
+                        {tr("Chuyển sang", "Move to")} {scope === "family" ? tr("Cá nhân", "Personal") : tr("Gia đình", "Family")}
                       </button>
                     </div>
-                    <span className={`amt ${isScheduledExpense(tx, today) ? "ahead" : tx.type}`}>{isScheduledExpense(tx, today) ? "dự kiến " : tx.type === "t" ? "+" : tx.type === "p" ? "⇄ " : "−"}{formatVnd(tx.amount)}</span>
+                    <span className={`amt ${isScheduledExpense(tx, today) ? "ahead" : tx.type}`}>{isScheduledExpense(tx, today) ? `${tr("dự kiến", "planned")} ` : tx.type === "t" ? "+" : tx.type === "p" ? "⇄ " : "−"}{formatVnd(tx.amount)}</span>
                     <span className="mv">
-                      <button type="button" aria-label="Đưa lên" onClick={(event) => { event.stopPropagation(); move(tx.id, -1); }}>▲</button>
-                      <button type="button" aria-label="Đưa xuống" onClick={(event) => { event.stopPropagation(); move(tx.id, 1); }}>▼</button>
+                      <button type="button" aria-label={tr("Đưa lên", "Move up")} onClick={(event) => { event.stopPropagation(); move(tx.id, -1); }}>▲</button>
+                      <button type="button" aria-label={tr("Đưa xuống", "Move down")} onClick={(event) => { event.stopPropagation(); move(tx.id, 1); }}>▼</button>
                     </span>
                   </div>
                 ))}
@@ -1202,8 +1204,8 @@ export function App() {
             <>
               <h3>{dialog.text}</h3>
               <div className="btns">
-                <button type="button" className="b2" onClick={pop}>Không</button>
-                <button type="button" className="b3" onClick={() => { pop(); dialog.onYes(); }}>Đồng ý</button>
+                <button type="button" className="b2" onClick={pop}>{tr("Không", "No")}</button>
+                <button type="button" className="b3" onClick={() => { pop(); dialog.onYes(); }}>{tr("Đồng ý", "Yes")}</button>
               </div>
             </>
           )}
@@ -1240,7 +1242,7 @@ export function App() {
                 const name = dataRef.current.accounts.find((account) => account.id === id)?.name ?? "";
                 push({
                   kind: "yes",
-                  text: `Xóa tài khoản "${name}"?`,
+                  text: tr(`Xóa tài khoản "${name}"?`, `Delete account "${name}"?`),
                   onYes: () => {
                     const removed = deleteAccount(dataRef.current, id);
                     if (!removed.ok) {
@@ -1300,46 +1302,46 @@ export function App() {
           )}
           {dialog.kind === "totals" && (
             <>
-              <h3>Tổng thu chi · {SCOPE_LABEL[scope]}</h3>
-              <small className="hint">{monthLabel(month)} · {monthRangeLabel(month)}. Lương ngày 23 hoặc 24 vẫn tính vào tháng này.</small>
+              <h3>{tr("Tổng thu chi", "Income and expense")} · {scopeName(scope)}</h3>
+              <small className="hint">{monthLabel(month)} · {monthRangeLabel(month)}. {tr("Lương ngày 23 hoặc 24 vẫn tính vào tháng này.", "Pay on the 23rd or 24th still counts in this month.")}</small>
               <div className="grid">
-                <div className="c thu"><small>Tổng thu</small><div className="v">{formatVnd(totals.income)}</div></div>
-                <div className="c chi"><small>Tổng chi</small><div className="v">{formatVnd(totals.expense)}</div></div>
-                <div className={`c ${totals.left < 0 ? "bad" : "ok"}`}><small>Còn lại</small><div className="v">{totals.left < 0 ? "⚠ " : ""}{formatVnd(totals.left)}</div></div>
-                <div className={`c ${toneClass(totals.tone)}`}><small>Chi / Thu</small><div className="v">{totals.ratioText}{totals.ratioNote}</div></div>
+                <div className="c thu"><small>{tr("Tổng thu", "Income")}</small><div className="v">{formatVnd(totals.income)}</div></div>
+                <div className="c chi"><small>{tr("Tổng chi", "Expense")}</small><div className="v">{formatVnd(totals.expense)}</div></div>
+                <div className={`c ${totals.left < 0 ? "bad" : "ok"}`}><small>{tr("Còn lại", "Left")}</small><div className="v">{totals.left < 0 ? "⚠ " : ""}{formatVnd(totals.left)}</div></div>
+                <div className={`c ${toneClass(totals.tone)}`}><small>{tr("Chi / Thu", "Expense / income")}</small><div className="v">{totals.ratioText}{totals.ratioNote}</div></div>
               </div>
-              {ahead > 0 && <small className="hint">Dự kiến chưa trừ tài khoản: {formatVnd(ahead)}. Tổng chi phía trên chưa tính khoản này.</small>}
-              <div className="btns"><button type="button" className="b1" onClick={pop}>Đóng</button></div>
+              {ahead > 0 && <small className="hint">{tr("Dự kiến chưa trừ tài khoản", "Planned, not charged yet")}: {formatVnd(ahead)}. {tr("Tổng chi phía trên chưa tính khoản này.", "The expense total above leaves this out.")}</small>}
+              <div className="btns"><button type="button" className="b1" onClick={pop}>{tr("Đóng", "Close")}</button></div>
             </>
           )}
           {dialog.kind === "balances" && (
             <>
-              <h3>Số dư tài khoản</h3>
-              <small className="hint">Số đến hiện tại, dùng chung cho cả hai sổ.</small>
-              {snapshots.length === 0 && <p>Chưa có tài khoản.</p>}
+              <h3>{tr("Số dư tài khoản", "Balances")}</h3>
+              <small className="hint">{tr("Số đến hiện tại, dùng chung cho cả hai sổ.", "Balance as of today, shared by both ledgers.")}</small>
+              {snapshots.length === 0 && <p>{tr("Chưa có tài khoản.", "No accounts yet.")}</p>}
               <div className="grid">
                 {snapshots.map((snapshot) => (
                   <div key={snapshot.account.id} className={`c ${toneClass(snapshot.tone)}`}>
-                    <small>{KIND_ICON[snapshot.account.kind]} {snapshot.account.name}{snapshot.account.kind === "cr" ? " · khả dụng" : ""}</small>
+                    <small>{KIND_ICON[snapshot.account.kind]} {snapshot.account.name}{snapshot.account.kind === "cr" ? tr(" · khả dụng", " · available") : ""}</small>
                     <div className="v">{primaryText(snapshot)}</div>
                     {snapshot.debt !== null && (
-                      <small>Dư nợ {formatVnd(snapshot.debt)}{snapshot.account.limit ? ` / ${formatVnd(snapshot.account.limit)}` : ""}</small>
+                      <small>{tr("Dư nợ", "Owed")} {formatVnd(snapshot.debt)}{snapshot.account.limit ? ` / ${formatVnd(snapshot.account.limit)}` : ""}</small>
                     )}
                   </div>
                 ))}
               </div>
               <ReconcilePanel data={data} scope={scope} onCommit={commit} onError={(text) => push({ kind: "msg", text })} />
               <SavingsPanel data={data} onCommit={commit} onError={(text) => push({ kind: "msg", text })} />
-              <div className="btns"><button type="button" className="b1" onClick={pop}>Đóng</button></div>
+              <div className="btns"><button type="button" className="b1" onClick={pop}>{tr("Đóng", "Close")}</button></div>
             </>
           )}
           {dialog.kind === "help" && (
             <>
-              <h3>❓ Hướng dẫn</h3>
+              <h3>❓ {tr("Hướng dẫn", "Guide")}</h3>
               <div className="gd">
-                {HELP.map((item) => <p key={item.title}>• <b>{item.title}</b>: {item.body}</p>)}
+                {helpArticles().map((item) => <p key={item.title}>• <b>{item.title}</b>: {item.body}</p>)}
               </div>
-              <div className="btns"><button type="button" className="b1" onClick={pop}>Đóng</button></div>
+              <div className="btns"><button type="button" className="b1" onClick={pop}>{tr("Đóng", "Close")}</button></div>
             </>
           )}
           {dialog.kind === "cloud" && (
@@ -1366,19 +1368,19 @@ export function App() {
           )}
           {dialog.kind === "cloud-pick" && (
             <>
-              <h3>Hai sổ khác nhau</h3>
-              <p>Máy này có {data.transactions.length} giao dịch. Mây có {dialog.remote.transactions.length} giao dịch. Chọn bản muốn giữ.</p>
+              <h3>{tr("Hai sổ khác nhau", "Two different ledgers")}</h3>
+              <p>{tr(`Máy này có ${data.transactions.length} giao dịch. Mây có ${dialog.remote.transactions.length} giao dịch. Chọn bản muốn giữ.`, `This phone has ${data.transactions.length} entries. The cloud has ${dialog.remote.transactions.length}. Choose which copy to keep.`)}</p>
               <div className="btns">
-                <button type="button" className="b2" onClick={() => { adoptRemote(dialog.remote, dialog.updatedAt); pop(); }}>Dùng sổ trên mây</button>
-                <button type="button" className="b1" onClick={() => { pop(); void uploadCurrent().then((error) => { if (error) push({ kind: "msg", text: error }); }); }}>Đưa sổ máy này lên mây</button>
+                <button type="button" className="b2" onClick={() => { adoptRemote(dialog.remote, dialog.updatedAt); pop(); }}>{tr("Dùng sổ trên mây", "Use the cloud copy")}</button>
+                <button type="button" className="b1" onClick={() => { pop(); void uploadCurrent().then((error) => { if (error) push({ kind: "msg", text: error }); }); }}>{tr("Đưa sổ máy này lên mây", "Upload this phone")}</button>
               </div>
             </>
           )}
           {dialog.kind === "source" && (
             <>
-              <h3>📄 Mã nguồn</h3>
+              <h3>📄 {tr("Mã nguồn", "Source")}</h3>
               <pre>{SOURCE}</pre>
-              <div className="btns"><button type="button" className="b1" onClick={pop}>Đóng</button></div>
+              <div className="btns"><button type="button" className="b1" onClick={pop}>{tr("Đóng", "Close")}</button></div>
             </>
           )}
         </Sheet>
@@ -1403,7 +1405,7 @@ function Fold({ label, income, expense, open, onToggle, children }: {
           <span className="amt t">+{formatVnd(income)}</span>
           <span className="amt x">−{formatVnd(expense)}</span>
         </span>
-        <span className="sum-act">{open ? "Ẩn" : "Xem"}</span>
+        <span className="sum-act">{open ? tr("Ẩn", "Hide") : tr("Xem", "Show")}</span>
       </button>
       {open && <div className="fold-body">{children}</div>}
     </div>
@@ -1508,9 +1510,9 @@ function PlanTrend({ rows }: { rows: CashMonth[] }) {
   return (
     <>
       <div className="legend">
-        <span><i className="chi" /> Chi</span>
-        <span><i className="line" /> Đường nối</span>
-        {showIncome && <span><i className="thu" /> Thu dự kiến</span>}
+        <span><i className="chi" /> {tr("Chi", "Expense")}</span>
+        <span><i className="line" /> {tr("Đường nối", "Line")}</span>
+        {showIncome && <span><i className="thu" /> {tr("Thu dự kiến", "Planned income")}</span>}
       </div>
       <div className="chart-scroll">
         <svg
@@ -1519,7 +1521,10 @@ function PlanTrend({ rows }: { rows: CashMonth[] }) {
           height={height}
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label={`Chi từng tháng từ ${monthLabel(first.month)} đến ${monthLabel(last.month)}. Cao nhất ${monthLabel(highest.month)} ${formatVnd(highest.expense)}.`}
+          aria-label={tr(
+            `Chi từng tháng từ ${monthLabel(first.month)} đến ${monthLabel(last.month)}. Cao nhất ${monthLabel(highest.month)} ${formatVnd(highest.expense)}.`,
+            `Monthly expense from ${monthLabel(first.month)} to ${monthLabel(last.month)}. Highest is ${monthLabel(highest.month)} ${formatVnd(highest.expense)}.`,
+          )}
         >
           <line className="axis" x1="0" y1={top + plotH} x2={width} y2={top + plotH} />
           {rows.map((row, index) => {
@@ -1543,8 +1548,8 @@ function PlanTrend({ rows }: { rows: CashMonth[] }) {
         </svg>
       </div>
       <small className="hint">
-        Cột và đường là số chi từng tháng. Số dưới cột là số tiền. Vuốt ngang nếu xem nhiều tháng.
-        {showIncome ? " Nét đứt xanh là thu dự kiến." : ""}
+        {tr("Cột và đường là số chi từng tháng. Số dưới cột là số tiền. Vuốt ngang nếu xem nhiều tháng.", "Columns and the line are each month’s expense. The number under a column is the amount. Swipe sideways for more months.")}
+        {showIncome ? tr(" Nét đứt xanh là thu dự kiến.", " The dashed green line is planned income.") : ""}
       </small>
     </>
   );
@@ -1702,14 +1707,14 @@ function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onEx
 
   function nextLabel(plan: PlanItem): string {
     const hit = planHits(plan, month, 36)[0];
-    return hit ? `lần tới ${monthLabel(hit)}` : "ngoài 3 năm đang xem";
+    return hit ? tr(`lần tới ${monthLabel(hit)}`, `next ${monthLabel(hit)}`) : tr("ngoài 3 năm đang xem", "beyond the 3 years shown");
   }
 
   return (
     <>
-      <h3>Khoản sẽ chi</h3>
-      <small className="hint">Dự tính dòng tiền. Chọn tháng bắt đầu để khoản rơi đúng tháng. Chưa ghi vào sổ và chưa trừ số dư. Khác với Sẽ mua lại trên từng khoản chi.</small>
-      <label htmlFor="plan-table-name">Tên bảng</label>
+      <h3>{tr("Khoản sẽ chi", "Planned spending")}</h3>
+      <small className="hint">{tr("Dự tính dòng tiền. Chọn tháng bắt đầu để khoản rơi đúng tháng. Chưa ghi vào sổ và chưa trừ số dư. Khác với Sẽ mua lại trên từng khoản chi.", "A cash-flow plan. Pick the start month so the item lands in the right month. Nothing is posted and nothing is taken from the balance. Separate from Buy again on a single expense.")}</small>
+      <label htmlFor="plan-table-name">{tr("Tên bảng", "Table name")}</label>
       <input
         id="plan-table-name"
         value={tableName}
@@ -1727,33 +1732,33 @@ function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onEx
           onCommit(result.data);
         }}
       />
-      <label htmlFor="plan-table-open">Mở bảng đã lưu</label>
+      <label htmlFor="plan-table-open">{tr("Mở bảng đã lưu", "Open a saved table")}</label>
       <select id="plan-table-open" value={table.id} onChange={(event) => onCommit(openPlanTable(data, Number(event.target.value)))}>
         {data.planTables.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
       <div className="btns">
-        <button type="button" className="b2" onClick={() => onCommit(createPlanTable(data))}>Bảng mới</button>
-        <button type="button" className="b2" onClick={() => onCommit(duplicatePlanTable(data))}>Nhân bản</button>
+        <button type="button" className="b2" onClick={() => onCommit(createPlanTable(data))}>{tr("Bảng mới", "New table")}</button>
+        <button type="button" className="b2" onClick={() => onCommit(duplicatePlanTable(data))}>{tr("Nhân bản", "Duplicate")}</button>
         <button type="button" className="b2" onClick={() => {
           const result = deletePlanTable(data);
           if (!result.ok) onError(result.error);
           else onCommit(result.data);
-        }}>Xóa bảng</button>
+        }}>{tr("Xóa bảng", "Delete table")}</button>
       </div>
       <div className="seg three">
-        <button type="button" className={view === "family" ? "on p" : ""} onClick={() => setView("family")}>{REPORT_SCOPE_LABEL.family}</button>
-        <button type="button" className={view === "personal" ? "on p" : ""} onClick={() => setView("personal")}>{REPORT_SCOPE_LABEL.personal}</button>
-        <button type="button" className={view === "all" ? "on p" : ""} onClick={() => setView("all")}>{REPORT_SCOPE_LABEL.all}</button>
+        <button type="button" className={view === "family" ? "on p" : ""} onClick={() => setView("family")}>{reportScopeName("family")}</button>
+        <button type="button" className={view === "personal" ? "on p" : ""} onClick={() => setView("personal")}>{reportScopeName("personal")}</button>
+        <button type="button" className={view === "all" ? "on p" : ""} onClick={() => setView("all")}>{reportScopeName("all")}</button>
       </div>
       {view !== "personal" && (
         <>
-          <label htmlFor="plan-income-family">Thu dự kiến mỗi tháng{view === "all" ? " · Gia đình" : ""}</label>
+          <label htmlFor="plan-income-family">{tr("Thu dự kiến mỗi tháng", "Planned income each month")}{view === "all" ? ` · ${tr("Gia đình", "Family")}` : ""}</label>
           <MoneyField id="plan-income-family" value={incomeFamily} onChange={setIncomeFamily} />
         </>
       )}
       {view !== "family" && (
         <>
-          <label htmlFor="plan-income-personal">Thu dự kiến mỗi tháng{view === "all" ? " · Cá nhân" : ""}</label>
+          <label htmlFor="plan-income-personal">{tr("Thu dự kiến mỗi tháng", "Planned income each month")}{view === "all" ? ` · ${tr("Cá nhân", "Personal")}` : ""}</label>
           <MoneyField id="plan-income-personal" value={incomePersonal} onChange={setIncomePersonal} />
         </>
       )}
@@ -1761,33 +1766,33 @@ function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onEx
         <button type="button" className="b2" onClick={() => {
           const ready = withIncome(data);
           if (ready) onCommit(ready);
-        }}>Lưu thu</button>
-        <button type="button" className="b2" onClick={takeIncome}>Lấy thu tháng này</button>
+        }}>{tr("Lưu thu", "Save income")}</button>
+        <button type="button" className="b2" onClick={takeIncome}>{tr("Lấy thu tháng này", "Use this month’s income")}</button>
       </div>
       <div className="grid years">
         {outlook.map((item) => (
           <div className={`c ${item.left < 0 ? "bad" : "chi"}`} key={item.year}>
-            <small>Chi {item.year} năm</small>
+            <small>{tr(`Chi ${item.year} năm`, `${item.year} years`)}</small>
             <div className="v">{formatVnd(item.expense)}</div>
           </div>
         ))}
       </div>
       <small className="hint">
-        {over.length > 0 ? `Vượt thu: ${over.map((row) => monthLabel(row.month)).join(", ")}.` : "Chưa có tháng nào chi vượt thu."}
-        {heavy.length > 0 ? ` Chi nhiều: ${heavy.map((row) => monthLabel(row.month)).join(", ")}.` : " Các tháng chi đều nhau."}
+        {over.length > 0 ? tr(`Vượt thu: ${over.map((row) => monthLabel(row.month)).join(", ")}.`, `Over income: ${over.map((row) => monthLabel(row.month)).join(", ")}.`) : tr("Chưa có tháng nào chi vượt thu.", "No month spends more than income.")}
+        {heavy.length > 0 ? tr(` Chi nhiều: ${heavy.map((row) => monthLabel(row.month)).join(", ")}.`, ` Heavy: ${heavy.map((row) => monthLabel(row.month)).join(", ")}.`) : tr(" Các tháng chi đều nhau.", " The months are even.")}
       </small>
       <div className="seg three">
-        <button type="button" className={horizon === 1 ? "on p" : ""} onClick={() => setHorizon(1)}>1 năm</button>
-        <button type="button" className={horizon === 2 ? "on p" : ""} onClick={() => setHorizon(2)}>2 năm</button>
-        <button type="button" className={horizon === 3 ? "on p" : ""} onClick={() => setHorizon(3)}>3 năm</button>
+        <button type="button" className={horizon === 1 ? "on p" : ""} onClick={() => setHorizon(1)}>{tr("1 năm", "1 year")}</button>
+        <button type="button" className={horizon === 2 ? "on p" : ""} onClick={() => setHorizon(2)}>{tr("2 năm", "2 years")}</button>
+        <button type="button" className={horizon === 3 ? "on p" : ""} onClick={() => setHorizon(3)}>{tr("3 năm", "3 years")}</button>
       </div>
       <PlanTrend rows={flow} />
       <div>
         {flow.map((row) => (
           <div className={`row${row.over ? " over" : row.heavy ? " hot" : ""}`} key={row.month}>
             <div className="l">
-              <b>{monthLabel(row.month)}{row.over ? " · vượt thu" : row.heavy ? " · chi nhiều" : ""}</b>
-              <small>{row.names.length ? row.names.join(", ") : "Không có khoản"} · chi {formatVnd(row.expense)}</small>
+              <b>{monthLabel(row.month)}{row.over ? tr(" · vượt thu", " · over income") : row.heavy ? tr(" · chi nhiều", " · heavy") : ""}</b>
+              <small>{row.names.length ? row.names.join(", ") : tr("Không có khoản", "No items")} · {tr("chi", "expense")} {formatVnd(row.expense)}</small>
             </div>
             <span className={row.left < 0 ? "amt x" : "amt t"}>{formatVnd(row.left)}</span>
           </div>
@@ -1798,20 +1803,20 @@ function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onEx
           <div className="row" key={plan.id}>
             <div className="l">
               <b>{plan.name}</b>
-              <small>{planLabel(plan.every)} · từ {monthLabel(plan.start)} · {nextLabel(plan)}{view === "all" ? ` · ${SCOPE_LABEL[plan.scope]}` : ""}</small>
+              <small>{planLabel(plan.every)} · {tr("từ", "from")} {monthLabel(plan.start)} · {nextLabel(plan)}{view === "all" ? ` · ${scopeName(plan.scope)}` : ""}</small>
             </div>
             <span className="amt x">{formatVnd(plan.amount)}</span>
-            <button type="button" className="b2 mini" onClick={() => edit(plan)}>Sửa</button>
-            <button type="button" className="b2 mini" onClick={() => onDelete(plan.id)}>Xóa</button>
+            <button type="button" className="b2 mini" onClick={() => edit(plan)}>{tr("Sửa", "Edit")}</button>
+            <button type="button" className="b2 mini" onClick={() => onDelete(plan.id)}>{tr("Xóa", "Delete")}</button>
           </div>
         ))}
-        {items.length === 0 && <small className="hint">Chưa có khoản nào trong bảng này.</small>}
+        {items.length === 0 && <small className="hint">{tr("Chưa có khoản nào trong bảng này.", "This table has no items yet.")}</small>}
       </div>
-      <label htmlFor="plan-name">{editing === null ? "Tên khoản chi" : "Sửa khoản chi"}</label>
+      <label htmlFor="plan-name">{editing === null ? tr("Tên khoản chi", "Expense name") : tr("Sửa khoản chi", "Edit expense")}</label>
       <input id="plan-name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
-      <label htmlFor="plan-amount">Số tiền mỗi lần</label>
+      <label htmlFor="plan-amount">{tr("Số tiền mỗi lần", "Amount each time")}</label>
       <MoneyField id="plan-amount" value={amount} onChange={setAmount} />
-      <label htmlFor="plan-every">{unit === "year" ? "Cứ mấy năm chi một lần" : "Cứ mấy tháng chi một lần"}</label>
+      <label htmlFor="plan-every">{unit === "year" ? tr("Cứ mấy năm chi một lần", "Every how many years") : tr("Cứ mấy tháng chi một lần", "Every how many months")}</label>
       <input
         id="plan-every"
         inputMode="numeric"
@@ -1819,29 +1824,29 @@ function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onEx
         onChange={(event) => setEvery(event.target.value.replace(/\D/g, "").slice(0, unit === "year" ? 1 : 2))}
       />
       <div className="seg">
-        <button type="button" className={unit === "month" ? "on p" : ""} onClick={() => setUnit("month")}>Tháng</button>
-        <button type="button" className={unit === "year" ? "on p" : ""} onClick={() => setUnit("year")}>Năm</button>
+        <button type="button" className={unit === "month" ? "on p" : ""} onClick={() => setUnit("month")}>{tr("Tháng", "Months")}</button>
+        <button type="button" className={unit === "year" ? "on p" : ""} onClick={() => setUnit("year")}>{tr("Năm", "Years")}</button>
       </div>
-      <small className="hint">{unit === "year" ? "Từ 1 đến 5 năm." : "Từ 1 đến 60 tháng. Số 1 là hằng tháng. 60 tháng là 5 năm."}</small>
-      <label htmlFor="plan-start">Tháng bắt đầu</label>
+      <small className="hint">{unit === "year" ? tr("Từ 1 đến 5 năm.", "From 1 to 5 years.") : tr("Từ 1 đến 60 tháng. Số 1 là hằng tháng. 60 tháng là 5 năm.", "From 1 to 60 months. 1 is every month. 60 months is 5 years.")}</small>
+      <label htmlFor="plan-start">{tr("Tháng bắt đầu", "Start month")}</label>
       <input id="plan-start" type="month" value={start} onChange={(event) => setStart(event.target.value)} />
-      <small className="hint">Lần chi đầu tiên. Các lần sau cách đúng chu kỳ. Tháng tính từ ngày 25.</small>
+      <small className="hint">{tr("Lần chi đầu tiên. Các lần sau cách đúng chu kỳ. Tháng tính từ ngày 25.", "The first time it is spent. Later ones follow the same gap. A month starts on the 25th.")}</small>
       {view === "all" && (
         <div className="seg">
-          <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>{SCOPE_LABEL.family}</button>
-          <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>{SCOPE_LABEL.personal}</button>
+          <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>{scopeName("family")}</button>
+          <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>{scopeName("personal")}</button>
         </div>
       )}
       <div className="btns">
-        <button type="button" className="b1" onClick={onSave}>{editing === null ? "Thêm" : "Lưu"}</button>
-        {editing !== null && <button type="button" className="b2" onClick={reset}>Hủy</button>}
+        <button type="button" className="b1" onClick={onSave}>{editing === null ? tr("Thêm", "Add") : tr("Lưu", "Save")}</button>
+        {editing !== null && <button type="button" className="b2" onClick={reset}>{tr("Hủy", "Cancel")}</button>}
         <button type="button" className="b2" onClick={() => {
           const ready = withIncome(data);
           if (!ready) return;
           onCommit(ready);
           onExport(view, horizon);
-        }}>Xuất PDF</button>
-        <button type="button" className="b2" onClick={onClose}>Đóng</button>
+        }}>{tr("Xuất PDF", "Export PDF")}</button>
+        <button type="button" className="b2" onClick={onClose}>{tr("Đóng", "Close")}</button>
       </div>
     </>
   );
@@ -1937,34 +1942,34 @@ function CloudSheet({ email, onClose, onSignedIn, onSignedOut }: { email: string
   if (!cloudConfig()) {
     return (
       <>
-        <h3>Đưa sổ lên Supabase</h3>
+        <h3>{tr("Đưa sổ lên Supabase", "Put the ledger on Supabase")}</h3>
         <div className="gd">
-          <p>1. Tạo project trên supabase.com.</p>
-          <p>2. Authentication, Providers, Email: tắt Confirm email.</p>
-          <p>3. SQL Editor: chạy file supabase/schema.sql.</p>
-          <p>4. Bấm Connect ở trên cùng project. Copy Project URL, dạng https://xxxx.supabase.co. Trong Settings, API Keys, tab Publishable and secret: copy khóa bắt đầu bằng sb_publishable_. Đó là khóa anon mới. Không copy sb_secret_ hay service_role.</p>
-          <p>5. Tạo file .env cạnh package.json. Dán URL vào VITE_SUPABASE_URL và khóa publishable vào VITE_SUPABASE_ANON_KEY, rồi chạy lại app. Trang GitHub thì thêm hai secret cùng tên cho Actions.</p>
-          <p>6. Bấm Mây, tạo một tài khoản. Điện thoại khác đăng nhập cùng email thì thấy sổ này.</p>
+          <p>{tr("1. Tạo project trên supabase.com.", "1. Create a project on supabase.com.")}</p>
+          <p>{tr("2. Authentication, Providers, Email: tắt Confirm email.", "2. Authentication, Providers, Email: turn off Confirm email.")}</p>
+          <p>{tr("3. SQL Editor: chạy file supabase/schema.sql.", "3. SQL Editor: run supabase/schema.sql.")}</p>
+          <p>{tr("4. Bấm Connect ở trên cùng project. Copy Project URL, dạng https://xxxx.supabase.co. Trong Settings, API Keys, tab Publishable and secret: copy khóa bắt đầu bằng sb_publishable_. Đó là khóa anon mới. Không copy sb_secret_ hay service_role.", "4. Tap Connect at the top of the project. Copy the Project URL, like https://xxxx.supabase.co. In Settings, API Keys, Publishable and secret: copy the key that starts with sb_publishable_. That is the new anon key. Do not copy sb_secret_ or service_role.")}</p>
+          <p>{tr("5. Tạo file .env cạnh package.json. Dán URL vào VITE_SUPABASE_URL và khóa publishable vào VITE_SUPABASE_ANON_KEY, rồi chạy lại app. Trang GitHub thì thêm hai secret cùng tên cho Actions.", "5. Create a .env file next to package.json. Put the URL in VITE_SUPABASE_URL and the publishable key in VITE_SUPABASE_ANON_KEY, then restart the app. On GitHub Pages, add the same two secrets for Actions.")}</p>
+          <p>{tr("6. Bấm Mây, tạo một tài khoản. Điện thoại khác đăng nhập cùng email thì thấy sổ này.", "6. Open Cloud and create an account. Another phone signed in with the same email sees this ledger.")}</p>
         </div>
-        <div className="btns"><button type="button" className="b1" onClick={onClose}>Đóng</button></div>
+        <div className="btns"><button type="button" className="b1" onClick={onClose}>{tr("Đóng", "Close")}</button></div>
       </>
     );
   }
   if (email) {
     return (
       <>
-        <h3>Mây</h3>
-        <p>Đang đăng nhập {email}. Sổ lưu trên Supabase. Icon mây ở đầu trang báo khi mất kết nối, và dòng bên cạnh là lần đồng bộ gần nhất.</p>
+        <h3>{tr("Mây", "Cloud")}</h3>
+        <p>{tr(`Đang đăng nhập ${email}. Sổ lưu trên Supabase. Icon mây ở đầu trang báo khi mất kết nối, và dòng bên cạnh là lần đồng bộ gần nhất.`, `Signed in as ${email}. The ledger is on Supabase. The cloud icon in the header shows when the connection drops, and the line beside it is the last sync.`)}</p>
         <div className="btns">
-          <button type="button" className="b2" onClick={() => void signOut().then(onSignedOut)}>Đăng xuất</button>
-          <button type="button" className="b1" onClick={onClose}>Đóng</button>
+          <button type="button" className="b2" onClick={() => void signOut().then(onSignedOut)}>{tr("Đăng xuất", "Sign out")}</button>
+          <button type="button" className="b1" onClick={onClose}>{tr("Đóng", "Close")}</button>
         </div>
       </>
     );
   }
   async function submit() {
     if (password.length < 6) {
-      setError("Mật khẩu cần ít nhất 6 ký tự.");
+      setError(tr("Mật khẩu cần ít nhất 6 ký tự.", "The password needs at least 6 characters."));
       return;
     }
     setBusy(true);
@@ -1983,22 +1988,22 @@ function CloudSheet({ email, onClose, onSignedIn, onSignedOut }: { email: string
       return;
     }
     if (created.needsConfirm) {
-      setError("Đã tạo tài khoản. Mở email để xác nhận rồi đăng nhập, hoặc tắt Confirm email trên Supabase.");
+      setError(tr("Đã tạo tài khoản. Mở email để xác nhận rồi đăng nhập, hoặc tắt Confirm email trên Supabase.", "Account created. Open the email to confirm, then sign in, or turn off Confirm email in Supabase."));
       return;
     }
     onSignedIn();
   }
   return (
     <>
-      <h3>{mode === "in" ? "Đăng nhập mây" : "Tạo tài khoản mây"}</h3>
+      <h3>{mode === "in" ? tr("Đăng nhập mây", "Sign in to the cloud") : tr("Tạo tài khoản mây", "Create a cloud account")}</h3>
       <label>Email</label>
       <input type="email" autoComplete="username" value={address} onChange={(event) => setAddress(event.target.value)} />
-      <label>Mật khẩu</label>
+      <label>{tr("Mật khẩu", "Password")}</label>
       <input type="password" autoComplete={mode === "in" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
       {error && <p className="err">{error}</p>}
       <div className="btns">
-        <button type="button" className="b2" onClick={() => setMode(mode === "in" ? "up" : "in")}>{mode === "in" ? "Tạo tài khoản" : "Đã có tài khoản"}</button>
-        <button type="button" className="b1" disabled={busy} onClick={() => void submit()}>{busy ? "Đang làm…" : mode === "in" ? "Đăng nhập" : "Tạo"}</button>
+        <button type="button" className="b2" onClick={() => setMode(mode === "in" ? "up" : "in")}>{mode === "in" ? tr("Tạo tài khoản", "Create an account") : tr("Đã có tài khoản", "I have an account")}</button>
+        <button type="button" className="b1" disabled={busy} onClick={() => void submit()}>{busy ? tr("Đang làm…", "Working…") : mode === "in" ? tr("Đăng nhập", "Sign in") : tr("Tạo", "Create")}</button>
       </div>
     </>
   );
@@ -2012,22 +2017,22 @@ function PdfSheet({ month, initialScope, onClose, onExport }: { month: string; i
   const span = many ? pdfSpan(count) : 1;
   return (
     <>
-      <h3>Xuất PDF</h3>
-      <small className="hint">Báo cáo {monthLabel(month)}. Biểu đồ cột là 12 tháng, nét đứt là chi trung bình. Chi tiết là tháng này, hoặc thêm các tháng trước.</small>
-      <small className="hint">Sổ</small>
+      <h3>{tr("Xuất PDF", "Export PDF")}</h3>
+      <small className="hint">{tr("Báo cáo", "Report")} {monthLabel(month)}. {tr("Biểu đồ cột là 12 tháng, nét đứt là chi trung bình. Chi tiết là tháng này, hoặc thêm các tháng trước.", "The columns cover 12 months and the dashed line is average expense. The detail is this month, or earlier months too.")}</small>
+      <small className="hint">{tr("Sổ", "Ledger")}</small>
       <div className="seg three">
-        <button type="button" className={picked === "family" ? "on p" : ""} onClick={() => setPicked("family")}>{REPORT_SCOPE_LABEL.family}</button>
-        <button type="button" className={picked === "personal" ? "on p" : ""} onClick={() => setPicked("personal")}>{REPORT_SCOPE_LABEL.personal}</button>
-        <button type="button" className={picked === "all" ? "on p" : ""} onClick={() => setPicked("all")}>{REPORT_SCOPE_LABEL.all}</button>
+        <button type="button" className={picked === "family" ? "on p" : ""} onClick={() => setPicked("family")}>{reportScopeName("family")}</button>
+        <button type="button" className={picked === "personal" ? "on p" : ""} onClick={() => setPicked("personal")}>{reportScopeName("personal")}</button>
+        <button type="button" className={picked === "all" ? "on p" : ""} onClick={() => setPicked("all")}>{reportScopeName("all")}</button>
       </div>
-      <small className="hint">Chi tiết chi tiêu</small>
+      <small className="hint">{tr("Chi tiết chi tiêu", "Spending detail")}</small>
       <div className="seg">
-        <button type="button" className={many ? "" : "on p"} onClick={() => setMany(false)}>Tháng này</button>
-        <button type="button" className={many ? "on p" : ""} onClick={() => setMany(true)}>Nhiều tháng</button>
+        <button type="button" className={many ? "" : "on p"} onClick={() => setMany(false)}>{tr("Tháng này", "This month")}</button>
+        <button type="button" className={many ? "on p" : ""} onClick={() => setMany(true)}>{tr("Nhiều tháng", "Several months")}</button>
       </div>
       {many && (
         <>
-          <label htmlFor="pdf-span">Số tháng, tối đa 6</label>
+          <label htmlFor="pdf-span">{tr("Số tháng, tối đa 6", "Number of months, up to 6")}</label>
           <input
             id="pdf-span"
             inputMode="numeric"
@@ -2043,18 +2048,18 @@ function PdfSheet({ month, initialScope, onClose, onExport }: { month: string; i
             }}
           />
           <small className="hint">
-            {span > 1 ? `In ${span} tháng, đến ${monthLabel(month).toLowerCase()}.` : "Nhập từ 1 đến 6."}
+            {span > 1 ? tr(`In ${span} tháng, đến ${monthLabel(month).toLowerCase()}.`, `Prints ${span} months, through ${monthLabel(month)}.`) : tr("Nhập từ 1 đến 6.", "Enter 1 to 6.")}
           </small>
         </>
       )}
-      <small className="hint">Số dư tài khoản</small>
+      <small className="hint">{tr("Số dư tài khoản", "Balances")}</small>
       <div className="seg">
-        <button type="button" className={balances ? "" : "on p"} onClick={() => setBalances(false)}>Không xuất</button>
-        <button type="button" className={balances ? "on p" : ""} onClick={() => setBalances(true)}>Xuất số dư</button>
+        <button type="button" className={balances ? "" : "on p"} onClick={() => setBalances(false)}>{tr("Không xuất", "Leave out")}</button>
+        <button type="button" className={balances ? "on p" : ""} onClick={() => setBalances(true)}>{tr("Xuất số dư", "Include balances")}</button>
       </div>
       <div className="btns">
-        <button type="button" className="b2" onClick={onClose}>Hủy</button>
-        <button type="button" className="b1" onClick={() => onExport(balances, picked, span)}>Xuất</button>
+        <button type="button" className="b2" onClick={onClose}>{tr("Hủy", "Cancel")}</button>
+        <button type="button" className="b1" onClick={() => onExport(balances, picked, span)}>{tr("Xuất", "Export")}</button>
       </div>
     </>
   );
@@ -2084,26 +2089,26 @@ function FindSheet({ data, onClose, onOpen }: { data: AppData; onClose: () => vo
   const shown = hits.slice(0, 30);
   return (
     <>
-      <h3>Tìm khoản đã chi</h3>
-      <small className="hint">Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn một sổ hoặc cả hai.</small>
+      <h3>{tr("Tìm khoản đã chi", "Find an expense")}</h3>
+      <small className="hint">{tr("Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn một sổ hoặc cả hai.", "Type an amount to see if that expense was recorded. Pick one ledger or both.")}</small>
       <div className="seg three">
-        <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>Gia đình</button>
-        <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>Cá nhân</button>
-        <button type="button" className={book === "all" ? "on p" : ""} onClick={() => setBook("all")}>Cả hai</button>
+        <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>{tr("Gia đình", "Family")}</button>
+        <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>{tr("Cá nhân", "Personal")}</button>
+        <button type="button" className={book === "all" ? "on p" : ""} onClick={() => setBook("all")}>{tr("Cả hai", "Both")}</button>
       </div>
-      <label htmlFor="find-amount">Số tiền đã chi</label>
+      <label htmlFor="find-amount">{tr("Số tiền đã chi", "Amount spent")}</label>
       <MoneyField id="find-amount" value={text} onChange={setText} />
       {text.trim() === "" ? null : draft ? (
-        <p className="hint">Số còn dang dở. Gõ đủ số hoặc thêm k, tr.</p>
+        <p className="hint">{tr("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.", "Finish the number, or add k or tr.")}</p>
       ) : !ready ? (
-        <p className="hint">Không đọc được số tiền.</p>
+        <p className="hint">{tr("Không đọc được số tiền.", "That amount could not be read.")}</p>
       ) : hits.length === 0 ? (
-        <div className="empty">Chưa ghi khoản chi {formatVnd(amount)}.</div>
+        <div className="empty">{tr("Chưa ghi khoản chi", "No expense recorded for")} {formatVnd(amount)}.</div>
       ) : (
         <>
           <p className="hint">
-            Đã ghi {hits.length} khoản chi {formatVnd(amount)}
-            {book === "all" ? " ở cả hai sổ." : ` trong sổ ${SCOPE_LABEL[book].toLowerCase()}.`}
+            {tr("Đã ghi", "Recorded")} {hits.length} {tr("khoản chi", "expenses of")} {formatVnd(amount)}
+            {book === "all" ? tr(" ở cả hai sổ.", " across both ledgers.") : tr(` trong sổ ${scopeName(book).toLowerCase()}.`, ` in the ${scopeName(book).toLowerCase()} ledger.`)}
           </p>
           <div className="list">
             {shown.map((tx) => (
@@ -2111,7 +2116,7 @@ function FindSheet({ data, onClose, onOpen }: { data: AppData; onClose: () => vo
                 <div className="l">
                   <b>{tx.category}{tx.sub ? ` › ${tx.sub}` : ""}</b>
                   <small>
-                    {formatFullDay(tx.date)} · {SCOPE_LABEL[tx.scope]} · {accountName(data, tx.accountId)}
+                    {formatFullDay(tx.date)} · {scopeName(tx.scope)} · {accountName(data, tx.accountId)}
                     {tx.note ? ` · ${tx.note}` : ""}
                   </small>
                 </div>
@@ -2119,10 +2124,10 @@ function FindSheet({ data, onClose, onOpen }: { data: AppData; onClose: () => vo
               </button>
             ))}
           </div>
-          {hits.length > shown.length && <p className="hint">Đang hiện {shown.length} khoản mới nhất.</p>}
+          {hits.length > shown.length && <p className="hint">{tr(`Đang hiện ${shown.length} khoản mới nhất.`, `Showing the ${shown.length} newest.`)}</p>}
         </>
       )}
-      <div className="btns"><button type="button" className="b2" onClick={onClose}>Đóng</button></div>
+      <div className="btns"><button type="button" className="b2" onClick={onClose}>{tr("Đóng", "Close")}</button></div>
     </>
   );
 }
@@ -2136,7 +2141,7 @@ function AskDialog({ title, onCancel, onOk }: { title: string; onCancel: () => v
       <h3>{title}</h3>
       <input ref={ref} value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") onOk(value); }} />
       <div className="btns">
-        <button type="button" className="b2" onClick={onCancel}>Hủy</button>
+        <button type="button" className="b2" onClick={onCancel}>{tr("Hủy", "Cancel")}</button>
         <button type="button" className="b1" onClick={() => onOk(value)}>OK</button>
       </div>
     </>
@@ -2147,22 +2152,22 @@ function AccountsSheet({ data, onClose, onAdd, onEdit }: { data: AppData; onClos
   const snapshots = accountSnapshots(data, todayISO());
   return (
     <>
-      <h3>🏦 Tài khoản / nguồn tiền</h3>
+      <h3>🏦 {tr("Tài khoản / nguồn tiền", "Accounts")}</h3>
       <div className="list">
-        {snapshots.length === 0 && <div className="empty">Chưa có tài khoản</div>}
+        {snapshots.length === 0 && <div className="empty">{tr("Chưa có tài khoản", "No accounts yet")}</div>}
         {snapshots.map((snapshot) => (
           <button type="button" key={snapshot.account.id} className="row" onClick={() => onEdit(snapshot.account.id)}>
             <div className="l">
               <b>{KIND_ICON[snapshot.account.kind]} {snapshot.account.name}</b>
-              <small>{snapshot.account.kind === "cr" ? "Khả dụng " : "Số dư "}{snapshot.primary || formatVnd(snapshot.available)}</small>
+              <small>{snapshot.account.kind === "cr" ? tr("Khả dụng ", "Available ") : tr("Số dư ", "Balance ")}{snapshot.primary || formatVnd(snapshot.available)}</small>
             </div>
             <span>✏</span>
           </button>
         ))}
       </div>
       <div className="btns">
-        <button type="button" className="b2" onClick={onClose}>Đóng</button>
-        <button type="button" className="b1" onClick={onAdd}>＋ Tài khoản</button>
+        <button type="button" className="b2" onClick={onClose}>{tr("Đóng", "Close")}</button>
+        <button type="button" className="b1" onClick={onAdd}>＋ {tr("Tài khoản", "Account")}</button>
       </div>
     </>
   );
@@ -2188,13 +2193,13 @@ function ShareBox({ title, tone, names, category, onCategory, amount, onAmount, 
   return (
     <div className={`share ${tone}`}>
       <b>{title}</b>
-      <label>Danh mục</label>
+      <label>{tr("Danh mục", "Category")}</label>
       <select value={picked} onChange={(event) => onCategory(event.target.value)}>
         {names.map((name) => <option key={name} value={name}>{name}</option>)}
       </select>
-      <label>Số tiền</label>
+      <label>{tr("Số tiền", "Amount")}</label>
       {suggestions.length > 0 && (
-        <div className="amt-picks" aria-label={`Số đã nhập ${title}`}>
+        <div className="amt-picks" aria-label={`${tr("Số đã nhập", "Amounts used before")} ${title}`}>
           {suggestions.map((value) => (
             <button
               type="button"
@@ -2257,7 +2262,10 @@ function depositTerm(data: AppData, tx: Transaction): string {
   if (tx.type !== "p") return "";
   const item = (data.deposits ?? []).find((deposit) => deposit.transferId === tx.id);
   if (!item) return "";
-  return ` · ${item.months} tháng · ${formatRate(item.rate)}${item.closed ? " · đã tất toán" : ""}`;
+  return tr(
+    ` · ${item.months} tháng · ${formatRate(item.rate)}${item.closed ? " · đã tất toán" : ""}`,
+    ` · ${item.months} months · ${formatRate(item.rate)}${item.closed ? " · settled" : ""}`,
+  );
 }
 
 function ReconcilePanel({ data, scope, onCommit, onError }: { data: AppData; scope: LedgerScope; onCommit: (next: AppData) => void; onError: (text: string) => void }) {
@@ -2300,13 +2308,13 @@ function ReconcilePanel({ data, scope, onCommit, onError }: { data: AppData; sco
 
   return (
     <>
-      <h3>Đối soát số dư</h3>
-      <small className="hint">Nhập số thật của từng tài khoản. Thẻ nhập hạn mức khả dụng. App hiện phần lệch và cách ghi.</small>
-      <label htmlFor="reconcile-date">Ngày của khoản lệch</label>
+      <h3>{tr("Đối soát số dư", "Reconcile balances")}</h3>
+      <small className="hint">{tr("Nhập số thật của từng tài khoản. Thẻ nhập hạn mức khả dụng. App hiện phần lệch và cách ghi.", "Type the real figure for each account. For a card, type the available limit. The app shows the gap and how to record it.")}</small>
+      <label htmlFor="reconcile-date">{tr("Ngày của khoản lệch", "Date of the adjustment")}</label>
       <input id="reconcile-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
       <div className="seg">
-        <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>{SCOPE_LABEL.family}</button>
-        <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>{SCOPE_LABEL.personal}</button>
+        <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>{scopeName("family")}</button>
+        <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>{scopeName("personal")}</button>
       </div>
       {snaps.map((snapshot) => {
         const id = snapshot.account.id;
@@ -2320,48 +2328,48 @@ function ReconcilePanel({ data, scope, onCommit, onError }: { data: AppData; sco
         const names = move ? listOf(data, book, flow).map((item) => item.name) : [];
         const options = names.includes(ADJUST_CATEGORY) ? names : [...names, ADJUST_CATEGORY];
         const picked = chosenCategory(flow, id);
-        const label = byDebt ? "Dư nợ sổ" : snapshot.account.kind === "cr" ? "Khả dụng" : "Sổ đang";
+        const label = byDebt ? tr("Dư nợ sổ", "Book debt") : snapshot.account.kind === "cr" ? tr("Khả dụng", "Available") : tr("Sổ đang", "Book balance");
         return (
           <div key={id}>
             <div className="row">
               <div className="l">
                 <b>{KIND_ICON[snapshot.account.kind]} {snapshot.account.name}</b>
-                <small>{label} {formatVnd(figure)}{byDebt ? " · chưa có hạn mức" : ""}</small>
+                <small>{label} {formatVnd(figure)}{byDebt ? tr(" · chưa có hạn mức", " · no limit yet") : ""}</small>
               </div>
             </div>
-            <label htmlFor={`reconcile-${id}`}>{byDebt ? "Dư nợ thật" : snapshot.account.kind === "cr" ? "Khả dụng thật" : "Số dư thật"}</label>
+            <label htmlFor={`reconcile-${id}`}>{byDebt ? tr("Dư nợ thật", "Real debt") : snapshot.account.kind === "cr" ? tr("Khả dụng thật", "Real available") : tr("Số dư thật", "Real balance")}</label>
             <MoneyField id={`reconcile-${id}`} value={text} onChange={(value) => setActuals((prev) => ({ ...prev, [id]: value }))} />
             {parsed === null ? (
-              <small className="hint">Nhập số đang thấy. Hết tiền thì nhập 0.</small>
+              <small className="hint">{tr("Nhập số đang thấy. Hết tiền thì nhập 0.", "Type the figure you see. If it is empty, type 0.")}</small>
             ) : !move ? (
-              <small className="hint">Đã khớp.</small>
+              <small className="hint">{tr("Đã khớp.", "It matches.")}</small>
             ) : (
               <>
                 <small className="hint">
-                  Lệch {formatVnd(move.amount)}. {gapHint(snapshot.account.kind, byDebt, move.type)}
+                  {tr("Lệch", "Gap")} {formatVnd(move.amount)}. {gapHint(snapshot.account.kind, byDebt, move.type)}
                 </small>
                 <div className="seg">
                   <button type="button" className={mode === "category" ? "on p" : ""} onClick={() => setHow((prev) => ({ ...prev, [id]: "category" }))}>
-                    {move.type === "x" ? "Ghi chi" : "Ghi thu"}
+                    {move.type === "x" ? tr("Ghi chi", "Record expense") : tr("Ghi thu", "Record income")}
                   </button>
                   <button type="button" className={mode === "transfer" ? "on p" : ""} onClick={() => setHow((prev) => ({ ...prev, [id]: "transfer" }))}>
-                    {move.type === "x" ? "Chuyển đi" : "Chuyển vào"}
+                    {move.type === "x" ? tr("Chuyển đi", "Transfer out") : tr("Chuyển vào", "Transfer in")}
                   </button>
                 </div>
                 {mode === "category" ? (
-                  <select aria-label="Danh mục khoản lệch" value={picked} onChange={(event) => setCategory((prev) => ({ ...prev, [id]: event.target.value }))}>
+                  <select aria-label={tr("Danh mục khoản lệch", "Category for the gap")} value={picked} onChange={(event) => setCategory((prev) => ({ ...prev, [id]: event.target.value }))}>
                     {options.map((name) => <option key={name} value={name}>{name}</option>)}
                   </select>
                 ) : (
-                  <select aria-label="Tài khoản còn lại" value={otherId[id] ?? ""} onChange={(event) => setOtherId((prev) => ({ ...prev, [id]: event.target.value }))}>
-                    <option value="">— Chọn tài khoản —</option>
+                  <select aria-label={tr("Tài khoản còn lại", "The other account")} value={otherId[id] ?? ""} onChange={(event) => setOtherId((prev) => ({ ...prev, [id]: event.target.value }))}>
+                    <option value="">{tr("— Chọn tài khoản —", "— Choose an account —")}</option>
                     {others.filter((account) => account.id !== id).map((account) => (
                       <option key={account.id} value={account.id}>{account.name}</option>
                     ))}
                   </select>
                 )}
                 <div className="btns">
-                  <button type="button" className="b1" onClick={() => save(id, text, flow)}>Ghi khoản lệch</button>
+                  <button type="button" className="b1" onClick={() => save(id, text, flow)}>{tr("Ghi khoản lệch", "Record the gap")}</button>
                 </div>
               </>
             )}
@@ -2373,12 +2381,12 @@ function ReconcilePanel({ data, scope, onCommit, onError }: { data: AppData; sco
 }
 
 function gapHint(kind: AccountKind, byDebt: boolean, type: "t" | "x"): string {
-  if (kind === "cr" && !byDebt && type === "t") return "Khả dụng thật cao hơn. Trả thẻ thì chuyển từ tài khoản đã trả. Hoàn tiền thì ghi thu.";
-  if (kind === "cr" && !byDebt) return "Khả dụng thật thấp hơn. Thường là đã quẹt thẻ mà quên ghi chi.";
-  if (byDebt && type === "x") return "Dư nợ thật cao hơn. Ghi chi nếu đã quẹt thẻ. Chuyển đi nếu đã rút tiền mặt từ thẻ.";
-  if (byDebt) return "Dư nợ thật thấp hơn. Thường là đã trả thẻ: chuyển từ tài khoản đã trả.";
-  if (type === "x") return "Số thật ít hơn. Ghi chi nếu đã tiêu. Chuyển đi nếu tiền đang nằm ở tài khoản khác.";
-  return "Số thật nhiều hơn. Ghi thu nếu có tiền vào. Chuyển vào nếu tiền lấy từ tài khoản khác.";
+  if (kind === "cr" && !byDebt && type === "t") return tr("Khả dụng thật cao hơn. Trả thẻ thì chuyển từ tài khoản đã trả. Hoàn tiền thì ghi thu.", "Available is higher. If you paid the card, transfer from the account that paid. A refund is income.");
+  if (kind === "cr" && !byDebt) return tr("Khả dụng thật thấp hơn. Thường là đã quẹt thẻ mà quên ghi chi.", "Available is lower. Usually a card spend that was not recorded.");
+  if (byDebt && type === "x") return tr("Dư nợ thật cao hơn. Ghi chi nếu đã quẹt thẻ. Chuyển đi nếu đã rút tiền mặt từ thẻ.", "Debt is higher. Record an expense for a card spend, or a transfer out for a cash advance.");
+  if (byDebt) return tr("Dư nợ thật thấp hơn. Thường là đã trả thẻ: chuyển từ tài khoản đã trả.", "Debt is lower. Usually a card payment: transfer from the account that paid.");
+  if (type === "x") return tr("Số thật ít hơn. Ghi chi nếu đã tiêu. Chuyển đi nếu tiền đang nằm ở tài khoản khác.", "The real figure is lower. Record an expense if it was spent, or a transfer out if the money is in another account.");
+  return tr("Số thật nhiều hơn. Ghi thu nếu có tiền vào. Chuyển vào nếu tiền lấy từ tài khoản khác.", "The real figure is higher. Record income if money came in, or a transfer in if it came from another account.");
 }
 
 function SavingsPanel({ data, onCommit, onError }: { data: AppData; onCommit: (next: AppData) => void; onError: (text: string) => void }) {
@@ -2410,8 +2418,8 @@ function SavingsPanel({ data, onCommit, onError }: { data: AppData; onCommit: (n
 
   return (
     <>
-      <h3>Sổ tiết kiệm đang gửi</h3>
-      <small className="hint">Sau ngày đáo hạn, mở app là lãi được ghi và sổ tự gửi tiếp. Đúng ngày đáo hạn thì bấm Tất toán nếu muốn rút.</small>
+      <h3>{tr("Sổ tiết kiệm đang gửi", "Savings on deposit")}</h3>
+      <small className="hint">{tr("Sau ngày đáo hạn, mở app là lãi được ghi và sổ tự gửi tiếp. Đúng ngày đáo hạn thì bấm Tất toán nếu muốn rút.", "After the due date, opening the app posts the interest and rolls the term. On the due date, tap Settle if you want to withdraw.")}</small>
       {open.map((deposit) => {
         const account = data.accounts.find((item) => item.id === deposit.accountId);
         const due = savingsDue(deposit);
@@ -2420,35 +2428,35 @@ function SavingsPanel({ data, onCommit, onError }: { data: AppData; onCommit: (n
         return (
           <div className="row" key={deposit.id}>
             <div className="l">
-              <b>{account?.name ?? "Tiết kiệm"} · {formatVnd(deposit.principal)}</b>
+              <b>{account?.name ?? tr("Tiết kiệm", "Savings")} · {formatVnd(deposit.principal)}</b>
               <small>
-                {deposit.months} tháng · {formatRate(deposit.rate)} · đáo hạn {formatFullDay(due)}
-                {matured ? " · đến hạn" : ""}
-                {" · "}{deposit.interest === "compound" ? "lãi nhập gốc" : "lãi về tài khoản khác"}
-                {" · lãi đủ hạn "}{formatVnd(expected)}
+                {deposit.months} {tr("tháng", "months")} · {formatRate(deposit.rate)} · {tr("đáo hạn", "due")} {formatFullDay(due)}
+                {matured ? tr(" · đến hạn", " · due") : ""}
+                {" · "}{deposit.interest === "compound" ? tr("lãi nhập gốc", "interest compounds") : tr("lãi về tài khoản khác", "interest pays out")}
+                {" · "}{tr("lãi đủ hạn", "interest at term")} {formatVnd(expected)}
               </small>
             </div>
-            <button type="button" className="b2 mini" onClick={() => begin(deposit.id)}>Tất toán</button>
+            <button type="button" className="b2 mini" onClick={() => begin(deposit.id)}>{tr("Tất toán", "Settle")}</button>
           </div>
         );
       })}
       {current && (
         <>
-          <label htmlFor="settle-account">Tài khoản nhận tiền gốc</label>
+          <label htmlFor="settle-account">{tr("Tài khoản nhận tiền gốc", "Account that receives the principal")}</label>
           <select id="settle-account" value={toAccountId} onChange={(event) => setToAccountId(event.target.value)}>
-            <option value="">— Chọn tài khoản —</option>
+            <option value="">{tr("— Chọn tài khoản —", "— Choose an account —")}</option>
             {data.accounts.filter((account) => account.id !== current.accountId && account.kind !== "sv").map((account) => (
               <option key={account.id} value={account.id}>{account.name}</option>
             ))}
           </select>
-          <label htmlFor="settle-interest">Số lãi thực nhận</label>
+          <label htmlFor="settle-interest">{tr("Số lãi thực nhận", "Interest actually received")}</label>
           <MoneyField id="settle-interest" value={interest} onChange={setInterest} />
-          <small className="hint">Tất toán sớm thì lãi suất khác. Nhập đúng số lãi ngân hàng báo. Không có lãi thì nhập 0.</small>
-          <label htmlFor="settle-date">Ngày tất toán</label>
+          <small className="hint">{tr("Tất toán sớm thì lãi suất khác. Nhập đúng số lãi ngân hàng báo. Không có lãi thì nhập 0.", "Settling early uses a different rate. Type the interest the bank reported. If there is none, type 0.")}</small>
+          <label htmlFor="settle-date">{tr("Ngày tất toán", "Settlement date")}</label>
           <input id="settle-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
           <div className="btns">
-            <button type="button" className="b1" onClick={save}>Ghi tất toán</button>
-            <button type="button" className="b2" onClick={() => setSettleId(null)}>Hủy</button>
+            <button type="button" className="b1" onClick={save}>{tr("Ghi tất toán", "Record settlement")}</button>
+            <button type="button" className="b2" onClick={() => setSettleId(null)}>{tr("Hủy", "Cancel")}</button>
           </div>
         </>
       )}
@@ -2463,30 +2471,30 @@ function AccountForm({ initial, onCancel, onSave, onDelete }: { initial?: Accoun
   const [limit, setLimit] = useState(initial?.limit ? formatAmountTyping(String(initial.limit)) : "");
   return (
     <>
-      <h3>{initial ? "Sửa tài khoản" : "Thêm tài khoản"}</h3>
-      <label>Tên</label>
+      <h3>{initial ? tr("Sửa tài khoản", "Edit account") : tr("Thêm tài khoản", "Add account")}</h3>
+      <label>{tr("Tên", "Name")}</label>
       <input value={name} onChange={(event) => setName(event.target.value)} />
-      <label>Loại</label>
+      <label>{tr("Loại", "Type")}</label>
       <select value={kind} onChange={(event) => setKind(event.target.value as AccountKind)}>
-        <option value="bank">🏦 Ngân hàng</option>
-        <option value="ew">📱 Ví điện tử</option>
-        <option value="cash">💵 Tiền mặt</option>
-        <option value="cr">💳 Thẻ tín dụng</option>
-        <option value="sv">🪙 Tiết kiệm</option>
+        <option value="bank">🏦 {tr("Ngân hàng", "Bank")}</option>
+        <option value="ew">📱 {tr("Ví điện tử", "E-wallet")}</option>
+        <option value="cash">💵 {tr("Tiền mặt", "Cash")}</option>
+        <option value="cr">💳 {tr("Thẻ tín dụng", "Credit card")}</option>
+        <option value="sv">🪙 {tr("Tiết kiệm", "Savings")}</option>
       </select>
-      {kind === "sv" && <small className="hint">Nên để số dư ban đầu bằng 0. Mỗi lần chuyển tiền vào là một sổ, có kì hạn và lãi suất.</small>}
-      <label>{kind === "cr" ? "Dư nợ ban đầu (đã chi, chưa trả)" : "Số dư ban đầu"}</label>
+      {kind === "sv" && <small className="hint">{tr("Nên để số dư ban đầu bằng 0. Mỗi lần chuyển tiền vào là một sổ, có kì hạn và lãi suất.", "Leave the opening balance at 0. Each transfer in starts a term, with its own length and rate.")}</small>}
+      <label>{kind === "cr" ? tr("Dư nợ ban đầu (đã chi, chưa trả)", "Opening balance owed") : tr("Số dư ban đầu", "Opening balance")}</label>
       <MoneyField value={opening} onChange={setOpening} />
       {kind === "cr" && (
         <>
-          <label>Hạn mức</label>
+          <label>{tr("Hạn mức", "Limit")}</label>
           <MoneyField value={limit} onChange={setLimit} />
         </>
       )}
       <div className="btns">
-        <button type="button" className="b2" onClick={onCancel}>Hủy</button>
-        {onDelete && <button type="button" className="b3" onClick={onDelete}>Xóa</button>}
-        <button type="button" className="b1" onClick={() => onSave({ id: initial?.id, name, kind, openingText: opening, limitText: limit })}>Lưu</button>
+        <button type="button" className="b2" onClick={onCancel}>{tr("Hủy", "Cancel")}</button>
+        {onDelete && <button type="button" className="b3" onClick={onDelete}>{tr("Xóa", "Delete")}</button>}
+        <button type="button" className="b1" onClick={() => onSave({ id: initial?.id, name, kind, openingText: opening, limitText: limit })}>{tr("Lưu", "Save")}</button>
       </div>
     </>
   );
@@ -2507,13 +2515,13 @@ function CategorySheet({ data, scope, flow, onFlow, onClose, onApply, onCommit, 
   const categories = listOf(data, scope, flow);
   return (
     <>
-      <h3>⚙ Danh mục · {SCOPE_LABEL[scope]}</h3>
+      <h3>⚙ {tr("Danh mục", "Categories")} · {scopeName(scope)}</h3>
       <div className="seg">
-        <button type="button" className={flow === "income" ? "on t" : "t"} onClick={() => onFlow("income")}>Thu</button>
-        <button type="button" className={flow === "expense" ? "on x" : "x"} onClick={() => onFlow("expense")}>Chi</button>
+        <button type="button" className={flow === "income" ? "on t" : "t"} onClick={() => onFlow("income")}>{tr("Thu", "Income")}</button>
+        <button type="button" className={flow === "expense" ? "on x" : "x"} onClick={() => onFlow("expense")}>{tr("Chi", "Expense")}</button>
       </div>
       <div className="list gap">
-        {categories.length === 0 && <div className="empty">Chưa có danh mục</div>}
+        {categories.length === 0 && <div className="empty">{tr("Chưa có danh mục", "No categories yet")}</div>}
         {categories.map((item) => (
           <div key={item.name} className="cat">
             <div className="h">
@@ -2521,24 +2529,24 @@ function CategorySheet({ data, scope, flow, onFlow, onClose, onApply, onCommit, 
                 <input
                   className="cc"
                   type="color"
-                  aria-label={`Màu ${item.name}`}
+                  aria-label={`${tr("Màu", "Color")} ${item.name}`}
                   value={item.color || categoryColor(categories, item.name)}
                   onChange={(event) => onColor(item.name, event.target.value)}
                 />
                 {" "}{item.name}
               </b>
               <span className="actions">
-                <button type="button" className="sm" onClick={() => onAsk(`Tên danh mục con của "${item.name}"`, (name) => { if (name.trim()) onApply(addSub(data, flow, item.name, name, scope)); })}>＋ con</button>
-                <button type="button" className="sm" onClick={() => onAsk("Đổi tên danh mục", (name) => { if (name.trim()) onApply(renameCategory(data, flow, item.name, name, scope)); })}>✏</button>
-                <button type="button" className="sm" onClick={() => onYes(`Xóa danh mục "${item.name}"? Các giao dịch cũ vẫn giữ nguyên tên này.`, () => onCommit(deleteCategory(data, flow, item.name, scope)))}>🗑</button>
+                <button type="button" className="sm" onClick={() => onAsk(tr(`Tên danh mục con của "${item.name}"`, `Subcategory of "${item.name}"`), (name) => { if (name.trim()) onApply(addSub(data, flow, item.name, name, scope)); })}>＋ {tr("con", "sub")}</button>
+                <button type="button" className="sm" onClick={() => onAsk(tr("Đổi tên danh mục", "Rename category"), (name) => { if (name.trim()) onApply(renameCategory(data, flow, item.name, name, scope)); })}>✏</button>
+                <button type="button" className="sm" onClick={() => onYes(tr(`Xóa danh mục "${item.name}"? Các giao dịch cũ vẫn giữ nguyên tên này.`, `Delete category "${item.name}"? Old entries keep this name.`), () => onCommit(deleteCategory(data, flow, item.name, scope)))}>🗑</button>
               </span>
             </div>
             {item.subs.map((child) => (
               <div key={child} className="sc">
                 <span>↳ {child}</span>
                 <span className="actions">
-                  <button type="button" className="sm" onClick={() => onAsk("Đổi tên danh mục con", (name) => { if (name.trim()) onApply(renameSub(data, flow, item.name, child, name, scope)); })}>✏</button>
-                  <button type="button" className="sm" onClick={() => onYes(`Xóa danh mục con "${child}"?`, () => onCommit(deleteSub(data, flow, item.name, child, scope)))}>🗑</button>
+                  <button type="button" className="sm" onClick={() => onAsk(tr("Đổi tên danh mục con", "Rename subcategory"), (name) => { if (name.trim()) onApply(renameSub(data, flow, item.name, child, name, scope)); })}>✏</button>
+                  <button type="button" className="sm" onClick={() => onYes(tr(`Xóa danh mục con "${child}"?`, `Delete subcategory "${child}"?`), () => onCommit(deleteSub(data, flow, item.name, child, scope)))}>🗑</button>
                 </span>
               </div>
             ))}
@@ -2546,8 +2554,8 @@ function CategorySheet({ data, scope, flow, onFlow, onClose, onApply, onCommit, 
         ))}
       </div>
       <div className="btns">
-        <button type="button" className="b2" onClick={onClose}>Đóng</button>
-        <button type="button" className="b1" onClick={() => onAsk("Tên danh mục mới", (name) => { if (name.trim()) onApply(addCategory(data, flow, name, scope)); })}>＋ Danh mục</button>
+        <button type="button" className="b2" onClick={onClose}>{tr("Đóng", "Close")}</button>
+        <button type="button" className="b1" onClick={() => onAsk(tr("Tên danh mục mới", "New category name"), (name) => { if (name.trim()) onApply(addCategory(data, flow, name, scope)); })}>＋ {tr("Danh mục", "Category")}</button>
       </div>
     </>
   );
@@ -2557,8 +2565,8 @@ function BudgetForm({ names, budgets, onCancel, onSave }: { names: string[]; bud
   const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(names.map((name) => [name, budgets[name] ? formatAmountTyping(String(budgets[name])) : ""])));
   return (
     <>
-      <h3>🎯 Ngân sách tháng theo danh mục</h3>
-      <small className="hint">Để trống hoặc 0 = không giới hạn. Vượt ngân sách sẽ bị tô đỏ.</small>
+      <h3>🎯 {tr("Ngân sách tháng theo danh mục", "Monthly budget by category")}</h3>
+      <small className="hint">{tr("Để trống hoặc 0 = không giới hạn. Vượt ngân sách sẽ bị tô đỏ.", "Blank or 0 means no limit. Going over the budget turns red.")}</small>
       {names.map((name) => (
         <div key={name}>
           <label>{name}</label>
@@ -2566,8 +2574,8 @@ function BudgetForm({ names, budgets, onCancel, onSave }: { names: string[]; bud
         </div>
       ))}
       <div className="btns">
-        <button type="button" className="b2" onClick={onCancel}>Đóng</button>
-        <button type="button" className="b1" onClick={() => onSave(texts)}>Lưu</button>
+        <button type="button" className="b2" onClick={onCancel}>{tr("Đóng", "Close")}</button>
+        <button type="button" className="b1" onClick={() => onSave(texts)}>{tr("Lưu", "Save")}</button>
       </div>
     </>
   );

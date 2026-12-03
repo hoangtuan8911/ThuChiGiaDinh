@@ -1,4 +1,5 @@
 import { emptyPlanTable, PALETTE } from "./defaults";
+import { tr } from "./i18n";
 import { addCalendarMonths, dateInLedgerMonth, formatDay, formatVnd, incomeBounds, isIsoDate, isMonthKey, monthBounds, shiftMonth } from "./money";
 import type { Account, AppData, Category, LedgerScope, PlanItem, PlanTable, Repeat, ReportScope, SavingsDeposit, Tone, Transaction, TxType } from "./types";
 
@@ -393,9 +394,9 @@ export function categorySpend(data: AppData, month: string, scope: ReportScope =
         percent,
         caption:
           budget > 0
-            ? `Ngân sách ${formatVnd(budget)} · ${percent.toFixed(0)}%`
+            ? `${tr("Ngân sách", "Budget")} ${formatVnd(budget)} · ${percent.toFixed(0)}%`
             : monthExpense > 0
-              ? `${percent.toFixed(0)}% tổng chi`
+              ? `${percent.toFixed(0)}% ${tr("tổng chi", "of spending")}`
               : "",
         tag: over ? "VƯỢT" : near ? "Sát mức" : "",
         subs: children.map(([child, amount]) => ({ name: child, total: amount })),
@@ -561,7 +562,9 @@ export function parseRepeat(value: unknown): Repeat | undefined {
 }
 
 export function repeatLabel(repeat: Repeat): string {
-  return `${repeat.every} ${repeat.unit === "year" ? "năm" : "tháng"}/lần`;
+  const count = repeat.every;
+  if (repeat.unit === "year") return tr(`${count} năm/lần`, count === 1 ? "Every year" : `Every ${count} years`);
+  return tr(`${count} tháng/lần`, count === 1 ? "Every month" : `Every ${count} months`);
 }
 
 export function repeatMonths(repeat: Repeat): number {
