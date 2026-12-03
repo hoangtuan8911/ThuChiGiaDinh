@@ -1,4 +1,4 @@
-import type { AppData, Books, Category } from "./types";
+import type { AppData, Books, Category, PlanTable } from "./types";
 
 function category(name: string, subs: string[] = []): Category {
   return { name, subs };
@@ -60,6 +60,10 @@ function cloneBooks(income: Category[], expense: Category[]): Books {
   };
 }
 
+export function emptyPlanTable(id = 1, name = "Bảng 1"): PlanTable {
+  return { id, name, income: { family: 0, personal: 0 }, items: [] };
+}
+
 export function freshData(): AppData {
   return {
     version: 3,
@@ -73,6 +77,7 @@ export function freshData(): AppData {
       { id: "a2", name: "Thẻ tín dụng", kind: "cr", opening: 0, limit: 0 },
     ],
     transactions: [],
-    plans: [],
+    planTables: [emptyPlanTable()],
+    activePlanId: 1,
   };
 }

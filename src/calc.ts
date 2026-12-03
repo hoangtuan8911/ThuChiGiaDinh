@@ -1,6 +1,6 @@
-import { PALETTE } from "./defaults";
-import { dateInLedgerMonth, formatDay, formatVnd, incomeBounds, isIsoDate, monthBounds, shiftMonth } from "./money";
-import type { Account, AppData, Category, LedgerScope, Plan, Repeat, ReportScope, Tone, Transaction, TxType } from "./types";
+import { emptyPlanTable, PALETTE } from "./defaults";
+import { dateInLedgerMonth, formatDay, formatVnd, incomeBounds, isIsoDate, isMonthKey, monthBounds, shiftMonth } from "./money";
+import type { Account, AppData, Category, LedgerScope, PlanItem, PlanTable, Repeat, ReportScope, Tone, Transaction, TxType } from "./types";
 
 export interface AccountSnapshot {
   account: Account;
@@ -601,26 +601,112 @@ export function searchExpenses(transactions: Transaction[], query: { amount: num
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
 }
 
-export const PLAN_EVERY_MAX = 36;
+/** 60 tháng = 5 năm. */
+export const PLAN_EVERY_MAX = 60;
 
-/** Số lần chi trong `years` năm, tính lần ở tháng này. */
-export function planCount(every: number, years: number): number {
-  const step = Math.min(PLAN_EVERY_MAX, Math.max(1, Math.floor(every)));
-  const months = years * 12;
-  return Math.floor((months - 1) / step) + 1;
+export function activePlanTable(data: AppData): PlanTable {
+  return data.planTables.find((table) => table.id === data.activePlanId) ?? data.planTables[0] ?? emptyPlanTable();
 }
 
 export function planLabel(every: number): string {
-  return every === 1 ? "Hằng tháng" : `${every} tháng/lần`;
+  if (every === 1) return "Hằng tháng";
+  if (every % 12 === 0) {
+    const years = every / 12;
+    return years === 1 ? "Mỗi năm" : `${years} năm/lần`;
+  }
+  return `${every} tháng/lần`;
 }
 
-/** Tổng tiền các khoản dự tính trong 1, 2 và 3 năm. Không ghi vào sổ. */
-export function planOutlook(plans: Plan[], scope: ReportScope): { year: 1 | 2 | 3; total: number }[] {
-  const list = scope === "all" ? plans : plans.filter((plan) => plan.scope === scope);
-  return ([1, 2, 3] as const).map((year) => ({
-    year,
-    total: list.reduce((sum, plan) => sum + plan.amount * planCount(plan.every, year), 0),
-  }));
+/** Đổi số tháng hoặc số năm thành số tháng. Năm tối đa 5, tháng tối đa 60. */
+export function monthsOfCycle(everyText: string, unit: "month" | "year"): number | null {
+  if (!/^\d+$/.test(everyText.trim())) return null;
+  const every = Number(everyText.trim());
+  if (unit === "year") return every >= 1 && every <= 5 ? every * 12 : null;
+  return every >= 1 && every <= PLAN_EVERY_MAX ? every : null;
+}
+
+function monthIndex(month: string): number {
+  return Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+}
+
+function monthFromIndex(index: number): string {
+  const year = Math.floor(index / 12);
+  const month = index % 12;
+  return `${year}-${String(month + 1).padStart(2, "0")}`;
+}
+
+/** Các tháng lương có khoản này, từ `from` và kéo dài `count` tháng. */
+export function planHits(item: PlanItem, from: string, count: number): string[] {
+  if (!isMonthKey(item.start) || !isMonthKey(from) || item.every < 1 || count < 1) return [];
+  const begin = monthIndex(from);
+  const end = begin + count;
+  let cursor = monthIndex(item.start);
+  if (cursor < begin) {
+    cursor += Math.ceil((begin - cursor) / item.every) * item.every;
+  }
+  const hits: string[] = [];
+  while (cursor < end) {
+    hits.push(monthFromIndex(cursor));
+    cursor += item.every;
+  }
+  return hits;
+}
+
+export interface CashMonth {
+  month: string;
+  income: number;
+  expense: number;
+  left: number;
+  names: string[];
+  /** Chi cao hơn mức trung bình của khoảng đang xem. */
+  heavy: boolean;
+  /** Chi lớn hơn thu dự kiến. Chỉ bật khi đã nhập thu. */
+  over: boolean;
+}
+
+function planItems(table: PlanTable, scope: ReportScope): PlanItem[] {
+  return scope === "all" ? table.items : table.items.filter((item) => item.scope === scope);
+}
+
+function planIncome(table: PlanTable, scope: ReportScope): number {
+  if (scope === "all") return table.income.family + table.income.personal;
+  return table.income[scope];
+}
+
+/** Dòng tiền từng tháng. Thu là số dự kiến, lặp lại mỗi tháng. Chi là các khoản tới hạn. */
+export function cashOutlook(table: PlanTable, scope: ReportScope, from: string, months: number): CashMonth[] {
+  if (!isMonthKey(from)) return [];
+  const count = Math.min(36, Math.max(1, Math.floor(months)));
+  const items = planItems(table, scope);
+  const income = planIncome(table, scope);
+  const rows: CashMonth[] = [];
+  for (let offset = 0; offset < count; offset += 1) {
+    const month = shiftMonth(from, offset);
+    const names: string[] = [];
+    let expense = 0;
+    for (const item of items) {
+      if (planHits(item, month, 1).length === 0) continue;
+      expense += item.amount;
+      names.push(item.name);
+    }
+    rows.push({ month, income, expense, left: income - expense, names, heavy: false, over: false });
+  }
+  const average = rows.reduce((sum, row) => sum + row.expense, 0) / rows.length;
+  for (const row of rows) {
+    row.heavy = row.expense > average;
+    row.over = income > 0 && row.expense > income;
+  }
+  return rows;
+}
+
+export function planYearTotals(table: PlanTable, scope: ReportScope, from: string): { year: 1 | 2 | 3; expense: number; income: number; left: number }[] {
+  const flow = cashOutlook(table, scope, from, 36);
+  return ([1, 2, 3] as const).map((year) => {
+    const slice = flow.slice(0, year * 12);
+    const expense = slice.reduce((sum, row) => sum + row.expense, 0);
+    const income = slice.reduce((sum, row) => sum + row.income, 0);
+    return { year, expense, income, left: income - expense };
+  });
 }
 
 export function backupAgeDays(lastBackup: string | undefined, today: string): number | null {

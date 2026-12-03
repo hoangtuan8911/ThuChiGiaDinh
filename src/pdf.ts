@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
-import { accountSnapshots, categorySpend, monthTotals, orderOf, spanReport, txsInSpan } from "./calc";
+import { accountSnapshots, cashOutlook, categorySpend, monthTotals, orderOf, planYearTotals, spanReport, txsInSpan } from "./calc";
 import { dateInLedgerMonth, formatDay, formatFullDay, formatVnd, monthLabel, monthRangeLabel, shiftMonth, todayISO } from "./money";
-import { REPORT_SCOPE_LABEL, type AppData, type ReportScope, type Transaction } from "./types";
+import { REPORT_SCOPE_LABEL, type AppData, type PlanTable, type ReportScope, type Transaction } from "./types";
 
 const WEEKDAYS = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
 
@@ -741,4 +741,113 @@ function trendLabel(month: string, index: number): string {
 function weekday(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   return WEEKDAYS[new Date(year, month - 1, day).getDay()] ?? "";
+}
+
+/** Báo cáo dòng tiền dự tính: tháng nào chi nhiều và tháng nào chi vượt thu. */
+export async function buildPlanPdf(input: { table: PlanTable; scope: ReportScope; from: string; years: 1 | 2 | 3; fontBase64: string }): Promise<Blob> {
+  const flow = cashOutlook(input.table, input.scope, input.from, input.years * 12);
+  const years = planYearTotals(input.table, input.scope, input.from);
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  doc.addFileToVFS("Roboto-Regular.ttf", input.fontBase64);
+  doc.addFont("Roboto-Regular.ttf", "Roboto", "normal");
+  doc.setFont("Roboto", "normal");
+  const margin = 14;
+  const width = 182;
+  let y = 16;
+  let page = 1;
+  const scopeText = REPORT_SCOPE_LABEL[input.scope];
+  const until = flow.at(-1)?.month ?? input.from;
+
+  const footer = () => {
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text("Thu Chi Gia Đình  ·  Dự tính, chưa ghi vào sổ", margin, 290);
+    doc.text(`Trang ${page}`, 196, 290, { align: "right" });
+  };
+  const next = () => {
+    footer();
+    doc.addPage();
+    page += 1;
+    y = 16;
+    doc.setFont("Roboto", "normal");
+  };
+  const ensure = (height: number) => {
+    if (y + height > 280) next();
+  };
+
+  doc.setFontSize(16);
+  doc.setTextColor(...INK);
+  doc.text("Dòng tiền dự tính", margin, y);
+  y += 7;
+  doc.setFontSize(11);
+  doc.text(`${input.table.name}  ·  ${scopeText}`, margin, y);
+  y += 6;
+  doc.setFontSize(9);
+  doc.setTextColor(...MUTED);
+  const note = doc.splitTextToSize(`Từ ${monthLabel(input.from)} đến ${monthLabel(until)}. Mỗi tháng là từ ngày 25 tháng trước đến ngày 24. Thu là số dự kiến, lặp lại mỗi tháng. Chi là các khoản tới hạn. Chưa ghi vào sổ và chưa trừ số dư.`, width) as string[];
+  doc.text(note, margin, y);
+  y += note.length * 4 + 3;
+
+  doc.setFontSize(10);
+  doc.setTextColor(...INK);
+  for (const year of years) {
+    ensure(6);
+    doc.text(`${year.year} năm: chi ${formatVnd(year.expense)}  ·  thu ${formatVnd(year.income)}  ·  còn ${formatVnd(year.left)}`, margin, y);
+    y += 5;
+  }
+  y += 2;
+  const heavy = flow.filter((row) => row.heavy).map((row) => monthLabel(row.month));
+  const over = flow.filter((row) => row.over).map((row) => monthLabel(row.month));
+  doc.setFontSize(9);
+  const heavyText = doc.splitTextToSize(heavy.length ? `Tháng chi nhiều: ${heavy.join(", ")}.` : "Không có tháng nào chi hơn các tháng khác.", width) as string[];
+  const overText = doc.splitTextToSize(over.length ? `Tháng chi vượt thu: ${over.join(", ")}.` : "Không có tháng nào chi vượt thu. Nhập thu dự kiến nếu chưa nhập.", width) as string[];
+  ensure(heavyText.length * 4 + overText.length * 4 + 8);
+  doc.setTextColor(...RED);
+  doc.text(heavyText, margin, y);
+  y += heavyText.length * 4 + 1;
+  doc.text(overText, margin, y);
+  y += overText.length * 4 + 4;
+
+  const columns = [28, 36, 36, 38, 44];
+  const head = ["Tháng", "Thu", "Chi", "Còn lại", "Khoản"];
+  const paintHead = () => {
+    ensure(8);
+    doc.setFillColor(...NAVY);
+    doc.rect(margin, y, width, 7, "F");
+    doc.setFontSize(8);
+    doc.setTextColor(255, 255, 255);
+    let x = margin + 1.5;
+    head.forEach((label, index) => {
+      doc.text(label, x, y + 4.6);
+      x += columns[index] ?? 0;
+    });
+    y += 7;
+  };
+  paintHead();
+  flow.forEach((row, index) => {
+    const names = row.names.join(", ") || "—";
+    doc.setFontSize(8);
+    const nameLines = doc.splitTextToSize(names, (columns[4] ?? 40) - 2) as string[];
+    const height = Math.max(6, nameLines.length * 3.6 + 2);
+    if (y + height > 280) {
+      next();
+      paintHead();
+    }
+    if (row.over) doc.setFillColor(...CHI_BG);
+    else if (index % 2 === 0) doc.setFillColor(248, 250, 252);
+    else doc.setFillColor(255, 255, 255);
+    doc.rect(margin, y, width, height, "F");
+    const ink = row.over ? RED : INK;
+    doc.setTextColor(ink[0], ink[1], ink[2]);
+    let x = margin + 1.5;
+    const cells = [monthLabel(row.month).replace("Tháng ", "T"), formatVnd(row.income), formatVnd(row.expense), formatVnd(row.left)];
+    cells.forEach((cell, cellIndex) => {
+      doc.text(cell, x, y + 4.2);
+      x += columns[cellIndex] ?? 0;
+    });
+    doc.text(nameLines, x, y + 4.2);
+    y += height;
+  });
+  footer();
+  return doc.output("blob");
 }

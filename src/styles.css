@@ -281,6 +281,8 @@ h2 { font-size: 15px; margin: 18px 4px 8px; }
 button.row { font-size: 15px; font-weight: 400; border-top: 0; border-left: 0; border-right: 0; }
 .row:last-child { border: 0; }
 .row .l { min-width: 0; flex: 1; }
+.row.hot { background: var(--warn-bg); }
+.row.over { background: var(--chi-bg); }
 .row .l b { display: block; }
 .row .mini { flex: 0 0 auto; padding: 6px 8px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; }
 .row .l small { color: var(--mu); }

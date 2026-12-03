@@ -1,6 +1,7 @@
-import { parseRepeat, PLAN_EVERY_MAX } from "./calc";
-import type { Account, AppData, Flow, LedgerScope, Repeat, Transaction, TxType } from "./types";
-import { isAmountDraft, isIsoDate, parseAmount } from "./money";
+import { monthsOfCycle, parseRepeat } from "./calc";
+import { emptyPlanTable } from "./defaults";
+import type { Account, AppData, Flow, LedgerScope, PlanTable, Repeat, Transaction, TxType } from "./types";
+import { isAmountDraft, isIsoDate, isMonthKey, parseAmount } from "./money";
 
 export type Result = { ok: true; data: AppData } | { ok: false; error: string };
 
@@ -300,37 +301,124 @@ export function saveBudgets(data: AppData, texts: Record<string, string>, scope:
   return { ok: true, data: next };
 }
 
-export function savePlan(data: AppData, input: { id?: number; name: string; amountText: string; everyText: string; scope: LedgerScope }): Result {
+function ensureTable(data: AppData): PlanTable {
+  if (!data.planTables?.length) {
+    data.planTables = [emptyPlanTable()];
+    data.activePlanId = 1;
+  }
+  const found = data.planTables.find((table) => table.id === data.activePlanId);
+  if (found) return found;
+  data.activePlanId = data.planTables[0].id;
+  return data.planTables[0];
+}
+
+export function savePlan(data: AppData, input: { id?: number; name: string; amountText: string; everyText: string; unit: "month" | "year"; start: string; scope: LedgerScope }): Result {
   if (isAmountDraft(input.amountText)) return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
   const amount = parseAmount(input.amountText);
   if (amount === null || amount <= 0) return fail("Số tiền không hợp lệ");
   const name = input.name.trim();
   if (!name) return fail("Nhập tên khoản chi");
   if (name.length > 80) return fail("Tên quá dài");
-  const everyText = input.everyText.trim();
-  if (!/^\d+$/.test(everyText)) return fail("Nhập số tháng, từ 1 đến 36");
-  const every = Number(everyText);
-  if (every < 1 || every > PLAN_EVERY_MAX) return fail("Số tháng từ 1 đến 36. Số 1 là hằng tháng");
+  const every = monthsOfCycle(input.everyText, input.unit);
+  if (every === null) {
+    return fail(input.unit === "year" ? "Số năm từ 1 đến 5" : "Số tháng từ 1 đến 60. 60 tháng là 5 năm");
+  }
+  if (!isMonthKey(input.start)) return fail("Chọn tháng bắt đầu");
   const next = copy(data);
-  const plans = next.plans ?? [];
-  next.plans = plans;
+  const table = ensureTable(next);
   if (input.id !== undefined) {
-    const found = plans.find((plan) => plan.id === input.id);
+    const found = table.items.find((item) => item.id === input.id);
     if (!found) return fail("Không thấy khoản này");
     found.name = name;
     found.amount = amount;
     found.every = every;
+    found.start = input.start;
     found.scope = input.scope;
     return { ok: true, data: next };
   }
-  const id = plans.reduce((max, plan) => Math.max(max, plan.id), 0) + 1;
-  plans.push({ id, name, amount, every, scope: input.scope });
+  const id = table.items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+  table.items.push({ id, name, amount, every, start: input.start, scope: input.scope });
   return { ok: true, data: next };
 }
 
 export function deletePlan(data: AppData, id: number): AppData {
   const next = copy(data);
-  next.plans = (next.plans ?? []).filter((plan) => plan.id !== id);
+  const table = ensureTable(next);
+  table.items = table.items.filter((item) => item.id !== id);
+  return next;
+}
+
+export function renamePlanTable(data: AppData, name: string): Result {
+  const trimmed = name.trim();
+  if (!trimmed) return fail("Nhập tên bảng");
+  if (trimmed.length > 40) return fail("Tên bảng quá dài");
+  const next = copy(data);
+  const table = ensureTable(next);
+  table.name = trimmed;
+  return { ok: true, data: next };
+}
+
+export function setPlanIncome(data: AppData, scope: LedgerScope, amountText: string): Result {
+  const text = amountText.trim();
+  let amount = 0;
+  if (text) {
+    if (isAmountDraft(text)) return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
+    const parsed = parseAmount(text);
+    if (parsed === null || parsed < 0) return fail("Thu dự kiến không hợp lệ");
+    amount = parsed;
+  }
+  const next = copy(data);
+  ensureTable(next).income[scope] = amount;
+  return { ok: true, data: next };
+}
+
+export function createPlanTable(data: AppData): AppData {
+  const next = copy(data);
+  const tables = next.planTables ?? [];
+  next.planTables = tables;
+  const id = tables.reduce((max, table) => Math.max(max, table.id), 0) + 1;
+  const names = new Set(tables.map((table) => table.name));
+  let n = tables.length + 1;
+  while (names.has(`Bảng ${n}`)) n += 1;
+  tables.push(emptyPlanTable(id, `Bảng ${n}`));
+  next.activePlanId = id;
+  return next;
+}
+
+export function duplicatePlanTable(data: AppData): AppData {
+  const next = copy(data);
+  const source = ensureTable(next);
+  const id = next.planTables.reduce((max, table) => Math.max(max, table.id), 0) + 1;
+  const names = new Set(next.planTables.map((table) => table.name));
+  let copyName = `${source.name} (bản 2)`;
+  let n = 3;
+  while (names.has(copyName)) {
+    copyName = `${source.name} (bản ${n})`;
+    n += 1;
+  }
+  next.planTables.push({
+    id,
+    name: copyName.slice(0, 40),
+    income: { ...source.income },
+    items: source.items.map((item) => ({ ...item })),
+  });
+  next.activePlanId = id;
+  return next;
+}
+
+export function deletePlanTable(data: AppData): Result {
+  const next = copy(data);
+  if ((next.planTables ?? []).length <= 1) return fail("Còn một bảng thì không xóa. Xóa từng khoản nếu muốn để trống.");
+  const active = ensureTable(next).id;
+  next.planTables = next.planTables.filter((table) => table.id !== active);
+  next.activePlanId = next.planTables[0].id;
+  return { ok: true, data: next };
+}
+
+export function openPlanTable(data: AppData, id: number): AppData {
+  const next = copy(data);
+  if (!next.planTables.some((table) => table.id === id)) return next;
+  next.activePlanId = id;
   return next;
 }
 

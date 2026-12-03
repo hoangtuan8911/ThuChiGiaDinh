@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { freshData } from "./defaults";
 import { saveTransaction } from "./mutate";
-import { buildDateReport, buildMonthReport, buildPdf } from "./pdf";
+import { buildDateReport, buildMonthReport, buildPdf, buildPlanPdf } from "./pdf";
 import type { AppData } from "./types";
 
 function add(data: AppData, type: "t" | "x" | "p", amount: string, date: string, category = "Ăn uống", note = ""): AppData {
@@ -121,5 +121,15 @@ describe("pdf", () => {
     expect(report?.categories[0]).toMatchObject({ name: "Ăn uống", total: 20_000 });
     expect(buildDateReport(data, "sai", "2026-12-02")).toBeNull();
     expect(buildMonthReport(data, "2026-12", "family", 12, 12).months).toHaveLength(12);
+  });
+
+  it("pdf dòng tiền ghi khoản tới hạn", async () => {
+    const data = freshData();
+    data.planTables[0].income.family = 1_000_000;
+    data.planTables[0].items.push({ id: 1, name: "Wifi", amount: 2_000_000, every: 1, start: "2026-12", scope: "family" });
+    const font = readFileSync(new URL("./fonts/Roboto-Regular.ttf", import.meta.url)).toString("base64");
+    const text = await (await buildPlanPdf({ table: data.planTables[0], scope: "family", from: "2026-12", years: 1, fontBase64: font })).text();
+    expect(text.startsWith("%PDF")).toBe(true);
+    expect(text).toContain("Roboto");
   });
 });

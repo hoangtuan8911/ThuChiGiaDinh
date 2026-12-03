@@ -1,6 +1,7 @@
-import { parseRepeat } from "./calc";
-import { freshData } from "./defaults";
-import type { Account, AccountKind, AppData, Books, Category, LedgerScope, Plan, Transaction, TxType } from "./types";
+import { parseRepeat, PLAN_EVERY_MAX } from "./calc";
+import { emptyPlanTable, freshData } from "./defaults";
+import { isMonthKey, viewingMonth } from "./money";
+import type { Account, AccountKind, AppData, Books, Category, LedgerScope, PlanItem, PlanTable, Transaction, TxType } from "./types";
 
 const KINDS = new Set<AccountKind>(["bank", "ew", "cash", "cr"]);
 const TYPES = new Set<TxType>(["t", "x", "p"]);
@@ -29,7 +30,9 @@ function fromCurrent(record: Record<string, unknown>): AppData {
   data.budgets = readBudgets(record.budgets);
   if (Array.isArray(record.accounts)) data.accounts = asAccounts(record.accounts);
   data.transactions = asTransactions(record.transactions);
-  data.plans = asPlans(record.plans);
+  const plans = readPlanTables(record);
+  data.planTables = plans.tables;
+  data.activePlanId = plans.active;
   if (typeof record.lastBackup === "string") data.lastBackup = record.lastBackup;
   return data;
 }
@@ -169,9 +172,43 @@ function asTransaction(value: unknown): Transaction | null {
   return tx;
 }
 
-function asPlans(value: unknown): Plan[] {
+function readPlanTables(record: Record<string, unknown>): { tables: PlanTable[]; active: number } {
+  const start = viewingMonth();
+  const tables = Array.isArray(record.planTables)
+    ? record.planTables.map((item, index) => asPlanTable(item, start, index)).filter((table): table is PlanTable => table !== null)
+    : [];
+  if (tables.length) {
+    const active = tables.some((table) => table.id === record.activePlanId) ? Number(record.activePlanId) : tables[0].id;
+    return { tables, active };
+  }
+  const old = asPlanItems(record.plans, start);
+  if (old.length) return { tables: [{ id: 1, name: "Bảng 1", income: { family: 0, personal: 0 }, items: old }], active: 1 };
+  return { tables: [emptyPlanTable()], active: 1 };
+}
+
+function asPlanTable(value: unknown, fallbackStart: string, index: number): PlanTable | null {
+  if (!isRecord(value) || !Array.isArray(value.items)) return null;
+  const id = numberOr(value.id, index + 1);
+  if (!Number.isInteger(id)) return null;
+  const name = typeof value.name === "string" && value.name.trim() ? value.name.trim().slice(0, 40) : `Bảng ${index + 1}`;
+  const incomeRaw = isRecord(value.income) ? value.income : {};
+  const items = asPlanItems(value.items, fallbackStart);
+  const seen = new Set<number>();
+  const unique = items.filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
+  return {
+    id,
+    name,
+    income: {
+      family: Math.max(0, numberOr(incomeRaw.family, 0)),
+      personal: Math.max(0, numberOr(incomeRaw.personal, 0)),
+    },
+    items: unique,
+  };
+}
+
+function asPlanItems(value: unknown, fallbackStart: string): PlanItem[] {
   if (!Array.isArray(value)) return [];
-  const plans: Plan[] = [];
+  const items: PlanItem[] = [];
   for (const item of value) {
     if (!isRecord(item)) continue;
     const id = numberOr(item.id, NaN);
@@ -179,16 +216,18 @@ function asPlans(value: unknown): Plan[] {
     const amount = numberOr(item.amount, NaN);
     const every = numberOr(item.every, NaN);
     if (!Number.isInteger(id) || !name || !Number.isFinite(amount) || amount <= 0) continue;
-    if (!Number.isInteger(every) || every < 1 || every > 36) continue;
-    plans.push({
+    if (!Number.isInteger(every) || every < 1 || every > PLAN_EVERY_MAX) continue;
+    const start = typeof item.start === "string" && isMonthKey(item.start) ? item.start : fallbackStart;
+    items.push({
       id,
       name: name.slice(0, 80),
       amount,
       every,
+      start,
       scope: item.scope === "personal" ? "personal" : "family",
     });
   }
-  return plans;
+  return items;
 }
 
 function numberOr(value: unknown, fallback: number): number {

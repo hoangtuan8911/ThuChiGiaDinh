@@ -59,13 +59,23 @@ export interface Books {
   expense: Category[];
 }
 
-/** Khoản dự tính sẽ chi, chưa ghi vào sổ. `every` là số tháng giữa hai lần. 1 = hằng tháng. */
-export interface Plan {
+/** Một khoản dự tính, chưa ghi vào sổ. `every` là số tháng giữa hai lần, từ 1 đến 60. `start` là tháng lương của lần đầu. */
+export interface PlanItem {
   id: number;
   name: string;
   amount: number;
   every: number;
+  start: string;
   scope: LedgerScope;
+}
+
+/** Một bảng dự tính. Có thể lưu nhiều bảng và mở lại để sửa. */
+export interface PlanTable {
+  id: number;
+  name: string;
+  /** Thu dự kiến mỗi tháng lương, để thấy tháng nào chi vượt thu. */
+  income: Record<LedgerScope, number>;
+  items: PlanItem[];
 }
 
 export interface AppData {
@@ -74,7 +84,8 @@ export interface AppData {
   budgets: Record<LedgerScope, Record<string, number>>;
   accounts: Account[];
   transactions: Transaction[];
-  plans: Plan[];
+  planTables: PlanTable[];
+  activePlanId: number;
   lastBackup?: string;
 }
 

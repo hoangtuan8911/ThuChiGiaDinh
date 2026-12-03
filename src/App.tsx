@@ -8,11 +8,13 @@ import {
   groupByWeek,
   monthTotals,
   moveWithinDay,
+  activePlanTable,
+  cashOutlook,
   nextBuyDate,
   parseRepeat,
-  planCount,
+  planHits,
   planLabel,
-  planOutlook,
+  planYearTotals,
   recentAmounts,
   repeatLabel,
   searchExpenses,
@@ -24,18 +26,24 @@ import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDa
 import {
   addCategory,
   addSub,
+  createPlanTable,
   deleteAccount,
   deleteCategory,
   deletePlan,
+  deletePlanTable,
+  duplicatePlanTable,
   deleteSub,
   deleteTransaction,
   moveTransaction,
   listOf,
+  openPlanTable,
   renameCategory,
+  renamePlanTable,
   renameSub,
   saveAccount,
   saveBudgets,
   savePlan,
+  setPlanIncome,
   saveSplitIncome,
   saveTransaction,
   setCategoryColor,
@@ -50,7 +58,7 @@ import { SOURCE } from "./source";
 import { storageNotice } from "./browserNotice";
 import { openingSwipe, swipeEdge, type ScreenEdge } from "./edge";
 import { currentRevision, loadAppData, loadMirror, loadUndo, mirrorCurrent, rememberRevision, saveAppData, saveUndo } from "./storage";
-import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type Plan, type Repeat, type ReportScope, type Tone, type Transaction, type TxType } from "./types";
+import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type PlanItem, type Repeat, type ReportScope, type Tone, type Transaction, type TxType } from "./types";
 
 const KIND_ICON: Record<AccountKind, string> = { bank: "🏦", ew: "📱", cash: "💵", cr: "💳" };
 /** Lúc build (Actions build khi đăng lên Pages), để biết trang đang mở là bản mới hay bản cũ còn kẹt trong cache. */
@@ -72,7 +80,7 @@ const HELP: { title: string; body: string }[] = [
   { title: "Ngân sách", body: "Hạn mức chi mỗi tháng cho từng danh mục cha của sổ đang chọn. Dưới 80% bình thường, từ 80% đến 100% là Sát mức (cam), trên 100% là VƯỢT (đỏ)." },
   { title: "Cảnh báo màu", body: "Chi/Thu từ 90% tô cam, trên 100% tô đỏ. Còn lại âm và số dư âm có dấu ⚠. Thẻ còn dưới 20% hạn mức thì cam, âm thì đỏ." },
   { title: "Báo cáo", body: "Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng. Theo ngày chọn từ một ngày đến một ngày và cộng đúng khoảng đó. Bấm Xuất PDF để in báo cáo đang xem. Chuyển khoản không tính." },
-  { title: "Khoản sẽ chi", body: "Mở Menu, chọn Khoản sẽ chi. Ghi khoản cần chi hằng tháng, hoặc vài tháng một lần. Xem tổng 1 năm, 2 năm, 3 năm. Chưa ghi vào sổ và chưa trừ số dư. Có cho cả Gia đình và Cá nhân." },
+  { title: "Khoản sẽ chi", body: "Mở Menu, chọn Khoản sẽ chi. Ghi khoản hằng tháng, hoặc sau một số tháng hay một số năm, tối đa 5 năm. Chọn tháng bắt đầu để khoản không rơi vào tháng khác. Nhập thu dự kiến để thấy tháng nào chi nhiều và tháng nào chi vượt thu. Lưu được nhiều bảng, mở lại để sửa, và xuất PDF. Chưa ghi vào sổ và chưa trừ số dư. Khác với Sẽ mua lại trên từng khoản chi." },
   { title: "Xuất PDF", body: "Trong Báo cáo bấm Xuất PDF để in phần đang xem. Menu vẫn có Xuất PDF: chọn sổ, có in số dư hay không, in tháng đang xem hoặc thêm các tháng trước (tối đa 6). Biểu đồ cột của bản đó vẫn là 12 tháng, nét đứt là chi trung bình." },
   { title: "Dữ liệu trên Supabase", body: "Sổ được lưu trên Supabase. Icon mây ở đầu trang: mây gạch chéo là mất kết nối, mây thường là đang nối. Dòng chữ bên cạnh cho biết lần đồng bộ gần nhất. Mất mạng thì máy vẫn giữ sổ và đẩy lên khi có mạng lại. Mở Menu rồi chọn Mây để đăng nhập. Cùng email trên điện thoại khác thì dùng chung một sổ." },
   { title: "Dữ liệu nằm trên máy này", body: "Khi chưa đăng nhập Mây, app không gửi số liệu đi đâu. Vẫn có thể mở Menu, chọn Sao lưu ra file JSON rồi Khôi phục trên máy kia." },
@@ -624,6 +632,18 @@ export function App() {
     }
   }
 
+  async function exportPlan(picked: ReportScope, years: 1 | 2 | 3) {
+    try {
+      const { buildPlanPdf } = await import("./pdf");
+      const font = await loadFont();
+      const table = activePlanTable(dataRef.current);
+      const blob = await buildPlanPdf({ table, scope: picked, from: month, years, fontBase64: font });
+      await sharePdf(blob, `dong-tien-${picked}-${month}-${years}nam.pdf`);
+    } catch {
+      push({ kind: "msg", text: "Không xuất được PDF." });
+    }
+  }
+
   async function sharePdf(blob: Blob, filename: string) {
     const file = new File([blob], filename, { type: "application/pdf" });
     if (canShareFile(file)) {
@@ -1135,7 +1155,17 @@ export function App() {
           {dialog.kind === "report" && <ReportSheet transactions={data.transactions} endMonth={month} today={todayISO()} initialScope={scope} onClose={pop} onExport={(request) => void exportReport(request)} />}
           {dialog.kind === "pdf" && <PdfSheet month={month} initialScope={scope} onClose={pop} onExport={(includeBalances, picked, span) => void exportPdf(includeBalances, picked, span)} />}
           {dialog.kind === "find" && <FindSheet data={data} onClose={pop} onOpen={openFound} />}
-          {dialog.kind === "plans" && <PlanSheet data={data} initialScope={scope} onClose={pop} onCommit={commit} onError={(text) => push({ kind: "msg", text })} />}
+          {dialog.kind === "plans" && (
+            <PlanSheet
+              data={data}
+              month={month}
+              initialScope={scope}
+              onClose={pop}
+              onCommit={commit}
+              onError={(text) => push({ kind: "msg", text })}
+              onExport={(picked, years) => void exportPlan(picked, years)}
+            />
+          )}
           {dialog.kind === "totals" && (
             <>
               <h3>Tổng thu chi · {SCOPE_LABEL[scope]}</h3>
@@ -1323,44 +1353,113 @@ function MenuDrawer({ side = "right", onClose, onPick, onBackup, onRestore, onRe
   );
 }
 
-function PlanSheet({ data, initialScope, onClose, onCommit, onError }: {
+function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onExport }: {
   data: AppData;
+  month: string;
   initialScope: LedgerScope;
   onClose: () => void;
   onCommit: (next: AppData) => void;
   onError: (text: string) => void;
+  onExport: (scope: ReportScope, years: 1 | 2 | 3) => void;
 }) {
+  const table = activePlanTable(data);
   const [view, setView] = useState<ReportScope>(initialScope);
   const [book, setBook] = useState<LedgerScope>(initialScope);
+  const [tableName, setTableName] = useState(table.name);
+  const [horizon, setHorizon] = useState<1 | 2 | 3>(1);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [every, setEvery] = useState("1");
+  const [unit, setUnit] = useState<"month" | "year">("month");
+  const [start, setStart] = useState(month);
   const [editing, setEditing] = useState<number | null>(null);
-  const plans = (data.plans ?? []).filter((plan) => view === "all" || plan.scope === view)
+  const [incomeFamily, setIncomeFamily] = useState(table.income.family ? formatAmountTyping(String(table.income.family)) : "");
+  const [incomePersonal, setIncomePersonal] = useState(table.income.personal ? formatAmountTyping(String(table.income.personal)) : "");
+  const scopeOf = view === "all" ? book : view;
+  const items = table.items.filter((item) => view === "all" || item.scope === view)
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name, "vi") || a.id - b.id);
-  const outlook = planOutlook(data.plans ?? [], view);
-  const scopeOf = view === "all" ? book : view;
+  const draftIncome = (scope: LedgerScope) => {
+    const text = scope === "family" ? incomeFamily : incomePersonal;
+    if (!text.trim()) return 0;
+    return parseAmount(text) ?? table.income[scope];
+  };
+  const preview = {
+    ...table,
+    income: {
+      family: view === "personal" ? table.income.family : draftIncome("family"),
+      personal: view === "family" ? table.income.personal : draftIncome("personal"),
+    },
+  };
+  const outlook = planYearTotals(preview, view, month);
+  const flow = cashOutlook(preview, view, month, horizon * 12);
+  const heavy = flow.filter((row) => row.heavy);
+  const over = flow.filter((row) => row.over);
+
+  useEffect(() => {
+    setTableName(table.name);
+    setIncomeFamily(table.income.family ? formatAmountTyping(String(table.income.family)) : "");
+    setIncomePersonal(table.income.personal ? formatAmountTyping(String(table.income.personal)) : "");
+    setEditing(null);
+    setName("");
+    setAmount("");
+    setEvery("1");
+    setUnit("month");
+    setStart(month);
+    setBook(initialScope);
+  }, [table.id, month, initialScope]);
 
   function reset() {
     setEditing(null);
     setName("");
     setAmount("");
     setEvery("1");
+    setUnit("month");
+    setStart(month);
     setBook(view === "all" ? initialScope : view);
   }
 
-  function edit(plan: Plan) {
+  function edit(plan: PlanItem) {
     setEditing(plan.id);
     setName(plan.name);
     setAmount(formatAmountTyping(String(plan.amount)));
-    setEvery(String(plan.every));
+    if (plan.every % 12 === 0) {
+      setUnit("year");
+      setEvery(String(plan.every / 12));
+    } else {
+      setUnit("month");
+      setEvery(String(plan.every));
+    }
+    setStart(plan.start);
     setBook(plan.scope);
     if (view !== "all") setView(plan.scope);
   }
 
+  function withIncome(base: AppData): AppData | null {
+    let next = base;
+    if (view !== "personal") {
+      const result = setPlanIncome(next, "family", incomeFamily);
+      if (!result.ok) {
+        onError(result.error);
+        return null;
+      }
+      next = result.data;
+    }
+    if (view !== "family") {
+      const result = setPlanIncome(next, "personal", incomePersonal);
+      if (!result.ok) {
+        onError(result.error);
+        return null;
+      }
+      next = result.data;
+    }
+    return next;
+  }
+
   function onSave() {
-    const result = savePlan(data, { id: editing ?? undefined, name, amountText: amount, everyText: every, scope: scopeOf });
+    const ready = withIncome(data);
+    if (!ready) return;
+    const result = savePlan(ready, { id: editing ?? undefined, name, amountText: amount, everyText: every, unit, start, scope: scopeOf });
     if (!result.ok) {
       onError(result.error);
       return;
@@ -1370,6 +1469,9 @@ function PlanSheet({ data, initialScope, onClose, onCommit, onError }: {
     setName("");
     setAmount("");
     setEvery("1");
+    setUnit("month");
+    setStart(month);
+    requestAnimationFrame(() => document.querySelector(".grid.years")?.scrollIntoView({ block: "nearest" }));
   }
 
   function onDelete(id: number) {
@@ -1377,49 +1479,149 @@ function PlanSheet({ data, initialScope, onClose, onCommit, onError }: {
     if (editing === id) reset();
   }
 
+  function takeIncome() {
+    let next = data;
+    const scopes: LedgerScope[] = view === "all" ? ["family", "personal"] : [view];
+    for (const scope of scopes) {
+      const found = monthTotals(data.transactions, month, scope).income;
+      const text = found ? formatAmountTyping(String(found)) : "";
+      const result = setPlanIncome(next, scope, text);
+      if (!result.ok) {
+        onError(result.error);
+        return;
+      }
+      next = result.data;
+      if (scope === "family") setIncomeFamily(text);
+      else setIncomePersonal(text);
+    }
+    onCommit(next);
+  }
+
+  function nextLabel(plan: PlanItem): string {
+    const hit = planHits(plan, month, 36)[0];
+    return hit ? `lần tới ${monthLabel(hit)}` : "ngoài 3 năm đang xem";
+  }
+
   return (
     <>
       <h3>Khoản sẽ chi</h3>
-      <small className="hint">Ghi khoản chi lặp lại. Số 1 là hằng tháng. Tính từ tháng này. Chưa ghi vào sổ và chưa trừ số dư.</small>
+      <small className="hint">Dự tính dòng tiền. Chọn tháng bắt đầu để khoản rơi đúng tháng. Chưa ghi vào sổ và chưa trừ số dư. Khác với Sẽ mua lại trên từng khoản chi.</small>
+      <label htmlFor="plan-table-name">Tên bảng</label>
+      <input
+        id="plan-table-name"
+        value={tableName}
+        maxLength={40}
+        onChange={(event) => setTableName(event.target.value)}
+        onBlur={(event) => {
+          const value = event.currentTarget.value;
+          if (value.trim() === table.name) return;
+          const result = renamePlanTable(data, value);
+          if (!result.ok) {
+            onError(result.error);
+            setTableName(table.name);
+            return;
+          }
+          onCommit(result.data);
+        }}
+      />
+      <label htmlFor="plan-table-open">Mở bảng đã lưu</label>
+      <select id="plan-table-open" value={table.id} onChange={(event) => onCommit(openPlanTable(data, Number(event.target.value)))}>
+        {data.planTables.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+      <div className="btns">
+        <button type="button" className="b2" onClick={() => onCommit(createPlanTable(data))}>Bảng mới</button>
+        <button type="button" className="b2" onClick={() => onCommit(duplicatePlanTable(data))}>Nhân bản</button>
+        <button type="button" className="b2" onClick={() => {
+          const result = deletePlanTable(data);
+          if (!result.ok) onError(result.error);
+          else onCommit(result.data);
+        }}>Xóa bảng</button>
+      </div>
       <div className="seg three">
         <button type="button" className={view === "family" ? "on p" : ""} onClick={() => setView("family")}>{REPORT_SCOPE_LABEL.family}</button>
         <button type="button" className={view === "personal" ? "on p" : ""} onClick={() => setView("personal")}>{REPORT_SCOPE_LABEL.personal}</button>
         <button type="button" className={view === "all" ? "on p" : ""} onClick={() => setView("all")}>{REPORT_SCOPE_LABEL.all}</button>
       </div>
+      {view !== "personal" && (
+        <>
+          <label htmlFor="plan-income-family">Thu dự kiến mỗi tháng{view === "all" ? " · Gia đình" : ""}</label>
+          <MoneyField id="plan-income-family" value={incomeFamily} onChange={setIncomeFamily} />
+        </>
+      )}
+      {view !== "family" && (
+        <>
+          <label htmlFor="plan-income-personal">Thu dự kiến mỗi tháng{view === "all" ? " · Cá nhân" : ""}</label>
+          <MoneyField id="plan-income-personal" value={incomePersonal} onChange={setIncomePersonal} />
+        </>
+      )}
+      <div className="btns">
+        <button type="button" className="b2" onClick={() => {
+          const ready = withIncome(data);
+          if (ready) onCommit(ready);
+        }}>Lưu thu</button>
+        <button type="button" className="b2" onClick={takeIncome}>Lấy thu tháng này</button>
+      </div>
       <div className="grid years">
         {outlook.map((item) => (
-          <div className="c chi" key={item.year}>
-            <small>{item.year} năm</small>
-            <div className="v">{formatVnd(item.total)}</div>
+          <div className={`c ${item.left < 0 ? "bad" : "chi"}`} key={item.year}>
+            <small>Chi {item.year} năm</small>
+            <div className="v">{formatVnd(item.expense)}</div>
+          </div>
+        ))}
+      </div>
+      <small className="hint">
+        {over.length > 0 ? `Vượt thu: ${over.map((row) => monthLabel(row.month)).join(", ")}.` : "Chưa có tháng nào chi vượt thu."}
+        {heavy.length > 0 ? ` Chi nhiều: ${heavy.map((row) => monthLabel(row.month)).join(", ")}.` : " Các tháng chi đều nhau."}
+      </small>
+      <div className="seg three">
+        <button type="button" className={horizon === 1 ? "on p" : ""} onClick={() => setHorizon(1)}>1 năm</button>
+        <button type="button" className={horizon === 2 ? "on p" : ""} onClick={() => setHorizon(2)}>2 năm</button>
+        <button type="button" className={horizon === 3 ? "on p" : ""} onClick={() => setHorizon(3)}>3 năm</button>
+      </div>
+      <div>
+        {flow.map((row) => (
+          <div className={`row${row.over ? " over" : row.heavy ? " hot" : ""}`} key={row.month}>
+            <div className="l">
+              <b>{monthLabel(row.month)}{row.over ? " · vượt thu" : row.heavy ? " · chi nhiều" : ""}</b>
+              <small>{row.names.length ? row.names.join(", ") : "Không có khoản"} · chi {formatVnd(row.expense)}</small>
+            </div>
+            <span className={row.left < 0 ? "amt x" : "amt t"}>{formatVnd(row.left)}</span>
           </div>
         ))}
       </div>
       <div>
-        {plans.map((plan) => (
+        {items.map((plan) => (
           <div className="row" key={plan.id}>
             <div className="l">
               <b>{plan.name}</b>
-              <small>{planLabel(plan.every)} · {formatVnd(plan.amount)}{view === "all" ? ` · ${SCOPE_LABEL[plan.scope]}` : ""}</small>
+              <small>{planLabel(plan.every)} · từ {monthLabel(plan.start)} · {nextLabel(plan)}{view === "all" ? ` · ${SCOPE_LABEL[plan.scope]}` : ""}</small>
             </div>
-            <span className="amt x">{formatVnd(plan.amount * planCount(plan.every, 1))}</span>
+            <span className="amt x">{formatVnd(plan.amount)}</span>
             <button type="button" className="b2 mini" onClick={() => edit(plan)}>Sửa</button>
             <button type="button" className="b2 mini" onClick={() => onDelete(plan.id)}>Xóa</button>
           </div>
         ))}
-        {plans.length === 0 && <small className="hint">Chưa có khoản nào.</small>}
+        {items.length === 0 && <small className="hint">Chưa có khoản nào trong bảng này.</small>}
       </div>
       <label htmlFor="plan-name">{editing === null ? "Tên khoản chi" : "Sửa khoản chi"}</label>
       <input id="plan-name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
       <label htmlFor="plan-amount">Số tiền mỗi lần</label>
       <MoneyField id="plan-amount" value={amount} onChange={setAmount} />
-      <label htmlFor="plan-every">Cứ mấy tháng chi một lần</label>
+      <label htmlFor="plan-every">{unit === "year" ? "Cứ mấy năm chi một lần" : "Cứ mấy tháng chi một lần"}</label>
       <input
         id="plan-every"
         inputMode="numeric"
         value={every}
-        onChange={(event) => setEvery(event.target.value.replace(/\D/g, "").slice(0, 2))}
+        onChange={(event) => setEvery(event.target.value.replace(/\D/g, "").slice(0, unit === "year" ? 1 : 2))}
       />
-      <small className="hint">Từ 1 đến 36. Số 1 là hằng tháng.</small>
+      <div className="seg">
+        <button type="button" className={unit === "month" ? "on p" : ""} onClick={() => setUnit("month")}>Tháng</button>
+        <button type="button" className={unit === "year" ? "on p" : ""} onClick={() => setUnit("year")}>Năm</button>
+      </div>
+      <small className="hint">{unit === "year" ? "Từ 1 đến 5 năm." : "Từ 1 đến 60 tháng. Số 1 là hằng tháng. 60 tháng là 5 năm."}</small>
+      <label htmlFor="plan-start">Tháng bắt đầu</label>
+      <input id="plan-start" type="month" value={start} onChange={(event) => setStart(event.target.value)} />
+      <small className="hint">Lần chi đầu tiên. Các lần sau cách đúng chu kỳ. Tháng tính từ ngày 25.</small>
       {view === "all" && (
         <div className="seg">
           <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>{SCOPE_LABEL.family}</button>
@@ -1429,6 +1631,12 @@ function PlanSheet({ data, initialScope, onClose, onCommit, onError }: {
       <div className="btns">
         <button type="button" className="b1" onClick={onSave}>{editing === null ? "Thêm" : "Lưu"}</button>
         {editing !== null && <button type="button" className="b2" onClick={reset}>Hủy</button>}
+        <button type="button" className="b2" onClick={() => {
+          const ready = withIncome(data);
+          if (!ready) return;
+          onCommit(ready);
+          onExport(view, horizon);
+        }}>Xuất PDF</button>
         <button type="button" className="b2" onClick={onClose}>Đóng</button>
       </div>
     </>
