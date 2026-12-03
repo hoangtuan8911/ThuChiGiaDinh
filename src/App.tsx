@@ -140,6 +140,7 @@ export function App() {
   const [dialogs, setDialogs] = useState<Dialog[]>([]);
   const [catsOpen, setCatsOpen] = useState(false);
   const [showBook, setShowBook] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
   const [weekOpen, setWeekOpen] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<number | null>(null);
   const [type, setType] = useState<TxType>("x");
@@ -770,7 +771,7 @@ export function App() {
   }
 
   return (
-    <div className={`page ${scope}`}>
+    <div className={`page ${scope}${statusOpen || saveError ? " status-open" : ""}`}>
       <header>
         <div className="top">
           <h1 onClick={onTitle}>💰 Thu Chi Gia Đình</h1>
@@ -791,6 +792,9 @@ export function App() {
           <button type="button" className="menu-btn" aria-haspopup="dialog" onClick={() => push({ kind: "menu", side: "right" })}>☰ {tr("Menu", "Menu")}</button>
         </div>
         <input ref={fileRef} className="hidden" type="file" accept="application/json,.json" onChange={(event) => void onRestoreFile(event)} />
+        <button type="button" className="status-toggle" aria-expanded={statusOpen} onClick={() => setStatusOpen((open) => !open)}>
+          {statusOpen ? tr("Ẩn mây", "Hide cloud") : tr("Mây", "Cloud")} {statusOpen ? "▴" : "▾"}
+        </button>
         <div className="status-row">
           <button type="button" className={`cloud-line ${cloudLine.mode}`} onClick={onCloudLine}>
             <CloudMark mode={cloudLine.mode} />
