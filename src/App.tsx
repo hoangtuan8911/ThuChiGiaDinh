@@ -140,6 +140,7 @@ export function App() {
   const [dialogs, setDialogs] = useState<Dialog[]>([]);
   const [catsOpen, setCatsOpen] = useState(false);
   const [showBook, setShowBook] = useState(false);
+  const [entry, setEntry] = useState(false);
   const [weekOpen, setWeekOpen] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<number | null>(null);
   const [type, setType] = useState<TxType>("x");
@@ -484,6 +485,7 @@ export function App() {
   }
 
   function chooseType(next: TxType) {
+    setEntry(true);
     setType(next);
     if (next !== "t") setSplit(false);
     if (editing === null) setRememberedType(next);
@@ -770,7 +772,7 @@ export function App() {
   }
 
   return (
-    <div className={`page ${scope}`}>
+    <div className={`page ${scope}${entry ? " entry" : ""}`}>
       <header>
         <div className="top">
           <h1 onClick={onTitle}>💰 Thu Chi Gia Đình</h1>
@@ -844,7 +846,10 @@ export function App() {
             onReset={resetAllData}
           />
         </nav>
-        <div className="c fm gap" id="fm" ref={formRef}>
+        <div className="c fm gap" id="fm" ref={formRef} onFocus={() => setEntry(true)}>
+          {entry && (
+            <button type="button" className="entry-menu" aria-label={tr("Menu", "Menu")} onClick={() => push({ kind: "menu", side: "right" })}>☰</button>
+          )}
           <div className="fm-fields">
           <h3>{editing === null ? tr("Thêm giao dịch", "Add an entry") : tr("Sửa giao dịch", "Edit entry")}</h3>
           <div className="seg three">

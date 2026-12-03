@@ -303,6 +303,7 @@ button.row { font-size: 15px; font-weight: 400; border-top: 0; border-left: 0; b
 .amt.ahead { color: var(--warn); }
 .b1:disabled { opacity: 0.38; }
 .book-open { display: none; }
+.entry-menu { display: none; }
 .status-row { display: contents; }
 .chart-plot { position: relative; }
 .chart-line { position: absolute; top: 0; left: 0; pointer-events: none; }
@@ -666,6 +667,59 @@ button.menu-label.on::after { content: "▾"; }
   }
   .desk-feed { display: none; }
   .desk-feed.on { display: block; }
+  .page.entry header {
+    padding: 0;
+    background: transparent;
+  }
+  .page.entry h1,
+  .page.entry .menu-btn,
+  .page.entry .status-row,
+  .page.entry .mn { display: none; }
+  .page.entry main { margin-top: 0; padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
+  .page.entry {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  .page.entry main,
+  .page.entry .desk,
+  .page.entry .fm { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .page.entry .fm { position: relative; }
+  .page.entry .fm-dock { margin-top: auto; }
+  .page.entry .seg.three { margin-right: 42px; }
+  .page.entry .entry-menu {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--bd);
+    color: var(--tx);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .page.entry:has(.desk-feed.on),
+  .page.entry:has(.desk-feed.on) main,
+  .page.entry:has(.desk-feed.on) .desk {
+    display: block;
+    height: auto;
+    flex: none;
+  }
+  .page.entry:has(.desk-feed.on) .fm { flex: none; display: block; }
+  .page.family.entry:has(.desk-feed.on) header {
+    padding: 8px 12px;
+    background: linear-gradient(135deg, #166534, #0f766e);
+  }
+  .page.personal.entry:has(.desk-feed.on) header {
+    padding: 8px 12px;
+    background: linear-gradient(135deg, #c2410c, #b45309);
+  }
+  .page.entry:has(.desk-feed.on) .mn { display: flex; margin-top: 0; }
 }
 
 @media (min-width: 980px) {
