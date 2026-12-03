@@ -84,9 +84,9 @@ function helpArticles(): { title: string; body: string }[] {
   { title: tr("Hai sổ", "Two ledgers"), body: tr("Gạt trái là Gia đình (nền sáng), gạt phải là Cá nhân (nền tối). Trên điện thoại công tắc ở cuối màn hình. Trên máy tính công tắc ở đầu trang. Bấm đúng phía đang chọn thì không đổi. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ.", "Left is Family (light). Right is Personal (dark). On a phone the switch sits at the bottom. On a computer it sits in the header. Tapping the side that is already selected does nothing. Each ledger has its own categories, budgets and entries. Account balances are shared.") },
   { title: tr("Mở menu", "Open the menu"), body: tr("Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái.", "On a phone, swipe in from the left or right edge, or tap Menu. On a computer the menu is the left column.") },
   { title: tr("Sẽ mua lại", "Buy again"), body: tr("Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần.", "On an expense, turn on Buy again and pick 1 to 11 months or 1 to 5 years. Optional. Old entries can be edited too, on either ledger. The report lists the next date and a 12-month estimate. The ledger still stores the purchase once.") },
-  { title: tr("Nhập liệu ngay trên trang chủ", "Enter it on the home page"), body: tr("Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ.", "Pick Family or Personal, then Income, Expense or Transfer. Pick the category and account first. The amount is last and adds thousand dots. Amounts used for that category sit above the field; tap one to fill it again. 50k and 1.5tr still work. An expense dated after today is planned: it is in the ledger but not taken from the account until that day.") },
+  { title: tr("Nhập liệu ngay trên trang chủ", "Enter it on the home page"), body: tr("Form khóa sau mỗi lần lưu hoặc sửa xong. Bấm Thu, Chi hoặc Chuyển thì mới nhập được khoản tiếp. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ.", "The form locks after every save or edit. Tap Income, Expense or Transfer before the next entry. Pick the category and account first. The amount is last and adds thousand dots. Amounts used for that category sit above the field; tap one to fill it again. 50k and 1.5tr still work. An expense dated after today is planned: it is in the ledger but not taken from the account until that day.") },
   { title: tr("Chia lương", "Split pay"), body: tr("Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó.", "Choose Income, then Split pay across both ledgers. Enter the Family share and the Personal share, and pick one account. The account goes up by the total, once. Each ledger counts only its share. Edit or delete a share from that ledger.") },
-  { title: tr("Sửa, xóa, sắp xếp", "Edit, delete, reorder"), body: tr("Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch để đưa lên form. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước.", "This week’s entries show at once. Other weeks are one income and expense line; tap Show to open them. Tap an entry to put it on the form. ▲ ▼ swaps it with the next entry on the same day. Move to Personal or Family sends it to the other ledger, including old entries.") },
+  { title: tr("Sửa, xóa, sắp xếp", "Edit, delete, reorder"), body: tr("Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch rồi bấm lại Thu, Chi hoặc Chuyển để mở form sửa. Lưu hoặc hủy xong thì form khóa lại. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước.", "This week’s entries show at once. Other weeks are one income and expense line; tap Show to open them. Tap an entry, then tap Income, Expense or Transfer to open the edit. Saving or canceling locks the form again. ▲ ▼ swaps it with the next entry on the same day. Move to Personal or Family sends it to the other ledger, including old entries.") },
   { title: tr("Tìm khoản đã chi", "Find an expense"), body: tr("Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng để mở khoản đó ra sửa.", "Tap Find under Entries, or open the menu and choose Find an expense. Type the amount to see if it was recorded. Pick Family, Personal, or Both. Tap a row to edit it.") },
   { title: tr("Chuyển tháng", "Change month"), body: tr("Nút ◀ ▶ đổi tháng đang xem. Cả sổ Gia đình và Cá nhân tính một tháng từ ngày 25 tháng trước đến ngày 24. Lương về sớm vào ngày 23 hoặc 24 vẫn tính vào tháng mới, không rơi xuống tháng trước. Từ ngày 25 thì đang ở tháng kế. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng.", "◀ ▶ changes the month. Both ledgers run from the 25th of the previous month through the 24th. Pay on the 23rd or 24th still counts in the new month. From the 25th you are in the next month. Balances are up to today and do not follow the month.") },
   { title: tr("Tổng thu chi và số dư", "Totals and balances"), body: tr("Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ. Trong Số dư, mục Đối soát hiện số sổ và hạn mức khả dụng của thẻ. Nhập số thật. Số thật ít hơn thì ghi chi vào một danh mục, hoặc chuyển sang tài khoản khác. Số thật nhiều hơn thì ghi thu, hoặc chuyển từ tài khoản khác vào. Phần lệch là cả một khoản, không tách từng món đã quên.", "Open the menu and choose Income and expense or Balances. Totals follow the month and ledger you are viewing. Balances are up to today and shared. Under Balances, Reconcile shows the book figure and the card’s available limit. Type the real figure. If it is lower, record an expense or a transfer out. If it is higher, record income or a transfer in. The gap is one entry, not each forgotten item.") },
@@ -145,6 +145,7 @@ export function App() {
   const [statusOpen, setStatusOpen] = useState(false);
   const [weekOpen, setWeekOpen] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<number | null>(null);
+  const [entryOpen, setEntryOpen] = useState(false);
   const [type, setType] = useState<TxType>("x");
   const [rememberedType, setRememberedType] = useState<TxType>("x");
   const [amount, setAmount] = useState("");
@@ -461,7 +462,7 @@ export function App() {
     } catch {
       /* Máy không cho ghi thì chỉ đổi trong phiên này. */
     }
-    blank(rememberedType, dataRef.current, next);
+    lockEntry(dataRef.current, next);
   }
 
   /** Nguồn tiền không có giá trị mặc định: bắt chọn lại mỗi lần để tránh lỡ tay chọn nhầm tài khoản. */
@@ -486,7 +487,19 @@ export function App() {
     setPersonalAmount("");
   }
 
+  function lockEntry(book: AppData = dataRef.current, nextScope: LedgerScope = scope) {
+    blank(rememberedType, book, nextScope);
+    setEntryOpen(false);
+  }
+
   function chooseType(next: TxType) {
+    if (!entryOpen && editing === null) {
+      setEntryOpen(true);
+      blank(next, dataRef.current);
+      setRememberedType(next);
+      return;
+    }
+    setEntryOpen(true);
     setType(next);
     if (next !== "t") setSplit(false);
     if (editing === null) setRememberedType(next);
@@ -502,6 +515,7 @@ export function App() {
   }
 
   function beginEdit(tx: Transaction) {
+    setEntryOpen(false);
     setEditing(tx.id);
     setType(tx.type);
     setAmount(formatAmountTyping(String(tx.amount)));
@@ -545,7 +559,7 @@ export function App() {
       }
       commit(result.data);
       setMonth(ledgerMonthOf(date, "t"));
-      blank("t", result.data);
+      lockEntry(result.data);
       return;
     }
     const result = saveTransaction(dataRef.current, {
@@ -568,10 +582,9 @@ export function App() {
       push({ kind: "msg", text: result.error });
       return;
     }
-    const nextType = editing === null ? type : rememberedType;
     commit(result.data);
     setMonth(ledgerMonthOf(date, type));
-    blank(nextType, result.data);
+    lockEntry(result.data);
   }
 
   function move(id: number, direction: -1 | 1) {
@@ -583,7 +596,7 @@ export function App() {
     const nextScope: LedgerScope = scope === "family" ? "personal" : "family";
     const next = moveTransaction(dataRef.current, id, nextScope);
     commit(next);
-    if (editing === id) blank(rememberedType, next, scope);
+    if (editing === id) lockEntry(next, scope);
   }
 
   async function backup() {
@@ -621,7 +634,7 @@ export function App() {
           saveUndo(dataRef.current);
           setHasUndo(true);
           commit(next);
-          blank(rememberedType, next);
+          lockEntry(next);
         },
       });
     } catch {
@@ -638,7 +651,7 @@ export function App() {
         setHasUndo(true);
         const next = freshData();
         commit(next);
-        blank(rememberedType, next);
+        lockEntry(next);
       },
     });
   }
@@ -748,7 +761,7 @@ export function App() {
   const savingTarget = savingAccount?.kind === "sv";
   const savingRate = parseRate(rateText);
   const savingPreview = savingTarget && savingRate && typedAmount && typedAmount > 0 ? savingsInterest(typedAmount, savingRate, termMonths) : null;
-  const canSave = accountId !== "" && /^\d{4}-\d{2}-\d{2}$/.test(date) && (
+  const canSave = entryOpen && accountId !== "" && /^\d{4}-\d{2}-\d{2}$/.test(date) && (
     splitting
       ? (parseAmount(familyAmount) ?? 0) > 0 && (parseAmount(personalAmount) ?? 0) > 0
       : (typedAmount ?? 0) > 0 && (type === "p"
@@ -833,7 +846,7 @@ export function App() {
               setHasUndo(false);
               if (previous) {
                 commit(previous);
-                blank(rememberedType, previous);
+                lockEntry(previous);
               }
             }}>{tr("Hoàn tác", "Undo")}</button>
             <button type="button" onClick={() => { saveUndo(null); setHasUndo(false); }}>{tr("Giữ bản này", "Keep this one")}</button>
@@ -852,12 +865,27 @@ export function App() {
         </nav>
         <div className="c fm gap" id="fm" ref={formRef}>
           <div className="fm-fields">
-          <h3>{editing === null ? tr("Thêm giao dịch", "Add an entry") : tr("Sửa giao dịch", "Edit entry")}</h3>
+          <h3>{!entryOpen
+            ? (editing === null ? tr("Chọn loại giao dịch", "Choose a type") : tr("Mở khoản đang sửa", "Open this edit"))
+            : (editing === null ? tr("Thêm giao dịch", "Add an entry") : tr("Sửa giao dịch", "Edit entry"))}</h3>
           <div className="seg three">
-            <button type="button" className={type === "t" ? "on t" : "t"} onClick={() => chooseType("t")}>{tr("Thu", "Income")}</button>
-            <button type="button" className={type === "x" ? "on x" : "x"} onClick={() => chooseType("x")}>{tr("Chi", "Expense")}</button>
-            <button type="button" className={type === "p" ? "on p" : "p"} onClick={() => chooseType("p")}>{tr("Chuyển", "Transfer")}</button>
+            <button type="button" className={entryOpen && type === "t" ? "on t" : "t"} onClick={() => chooseType("t")}>{tr("Thu", "Income")}</button>
+            <button type="button" className={entryOpen && type === "x" ? "on x" : "x"} onClick={() => chooseType("x")}>{tr("Chi", "Expense")}</button>
+            <button type="button" className={entryOpen && type === "p" ? "on p" : "p"} onClick={() => chooseType("p")}>{tr("Chuyển", "Transfer")}</button>
           </div>
+          {!entryOpen && (
+            <small className="hint">
+              {editing === null
+                ? tr("Form đang khóa. Bấm Thu, Chi hoặc Chuyển để nhập.", "The form is locked. Tap Income, Expense or Transfer to enter.")
+                : tr("Bấm Thu, Chi hoặc Chuyển để mở khoản này ra sửa.", "Tap Income, Expense or Transfer to open this entry.")}
+            </small>
+          )}
+          {!entryOpen && editing !== null && (
+            <div className="btns">
+              <button type="button" className="b2" onClick={() => lockEntry()}>{tr("Hủy sửa", "Cancel")}</button>
+            </div>
+          )}
+          {entryOpen && <>
           {type === "t" && editing === null && (
             <button type="button" className={split ? "split-toggle on" : "split-toggle"} onClick={toggleSplit}>
               {split ? tr("Đang chia lương hai sổ", "Splitting pay across both ledgers") : tr("Chia lương hai sổ", "Split pay across both ledgers")}
@@ -1072,10 +1100,11 @@ export function App() {
               <MoneyField id="amount" value={amount} onChange={setAmount} />
             </>
           )}
+          </>}
           </div>
           <div className="fm-dock">
-          <div className="btns">
-            <button type="button" className="b2" onClick={() => blank(rememberedType, dataRef.current)}>{editing === null ? tr("Làm mới", "Clear") : tr("Hủy sửa", "Cancel")}</button>
+          {entryOpen && <div className="btns">
+            <button type="button" className="b2" onClick={() => lockEntry()}>{editing === null ? tr("Làm mới", "Clear") : tr("Hủy sửa", "Cancel")}</button>
             {editing !== null && (
               <button type="button" className="b3" onClick={() => {
                 const id = editing;
@@ -1089,13 +1118,13 @@ export function App() {
                       return;
                     }
                     commit(result.data);
-                    blank(rememberedType, result.data);
+                    lockEntry(result.data);
                   },
                 });
               }}>{tr("Xóa", "Delete")}</button>
             )}
             <button type="button" className="b1" onClick={onSave} disabled={!canSave}>{tr("Lưu", "Save")}</button>
-          </div>
+          </div>}
           <button type="button" className="book-open" onClick={() => setShowBook((open) => !open)}>
             {showBook ? tr("Ẩn chi tiết tháng này", "Hide this month") : tr("Xem chi tiết tháng này", "Show this month")}
           </button>
