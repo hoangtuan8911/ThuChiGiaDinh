@@ -1,4 +1,4 @@
-import { monthsOfCycle, parseRepeat, SAVINGS_INCOME, SAVINGS_TERMS, savingsDue, savingsInterest } from "./calc";
+import { accountSnapshots, checkFigure, monthsOfCycle, parseRepeat, reconcileMove, SAVINGS_INCOME, SAVINGS_TERMS, savingsDue, savingsInterest } from "./calc";
 import { emptyPlanTable } from "./defaults";
 import type { Account, AppData, Flow, LedgerScope, PlanTable, Repeat, SavingsDeposit, SavingsInterest, Transaction, TxType } from "./types";
 import { isAmountDraft, isIsoDate, isMonthKey, parseAmount, parseRate } from "./money";
@@ -18,6 +18,8 @@ function flowOf(type: TxType): Flow | null {
   if (type === "x") return "expense";
   return null;
 }
+
+export const ADJUST_CATEGORY = "Điều chỉnh số dư";
 
 export function listOf(data: AppData, scope: LedgerScope, flow: Flow) {
   const books = data.categories[scope];
@@ -590,6 +592,35 @@ export function settleSavings(data: AppData, input: { depositId: number; toAccou
   }
   deposit.closed = input.date;
   return { ok: true, data: next };
+}
+
+/** Ghi một khoản chênh để số sổ bằng số đang thấy trên app ngân hàng. */
+export function reconcileAccount(data: AppData, input: { accountId: string; actualText: string; date: string; scope: LedgerScope; today: string }): Result {
+  if (isAmountDraft(input.actualText)) return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
+  const actual = input.actualText.trim() ? parseAmount(input.actualText) : null;
+  if (actual === null || actual < 0) return fail("Nhập số đang thấy. Không còn tiền thì nhập 0.");
+  if (!isIsoDate(input.date) || !isIsoDate(input.today) || input.date > input.today) return fail("Chọn ngày đối soát, không chọn ngày mai");
+  const account = data.accounts.find((item) => item.id === input.accountId);
+  if (!account) return fail("Chọn tài khoản");
+  if (account.kind === "sv") return fail("Sổ tiết kiệm đối soát bằng Tất toán.");
+  const snapshot = accountSnapshots(data).find((item) => item.account.id === account.id);
+  if (!snapshot) return fail("Chọn tài khoản");
+  const move = reconcileMove(checkFigure(snapshot), actual, account.kind === "cr");
+  if (!move) return fail("Số đã khớp, không cần điều chỉnh.");
+  const next = copy(data);
+  const list = listOf(next, input.scope, move.type === "t" ? "income" : "expense");
+  if (!list.some((item) => item.name === ADJUST_CATEGORY)) list.push({ name: ADJUST_CATEGORY, subs: [] });
+  return saveTransaction(next, {
+    type: move.type,
+    amountText: String(move.amount),
+    date: input.date,
+    category: ADJUST_CATEGORY,
+    sub: "",
+    accountId: account.id,
+    toAccountId: "",
+    note: "Đối soát số dư",
+    scope: input.scope,
+  });
 }
 
 function nextId(data: AppData): number {

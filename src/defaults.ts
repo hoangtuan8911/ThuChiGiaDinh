@@ -10,6 +10,7 @@ export const DEFAULT_INCOME: Category[] = [
   category("Kinh doanh"),
   category("Lãi tiết kiệm"),
   category("Thu khác"),
+  category("Điều chỉnh số dư"),
 ];
 
 export const DEFAULT_EXPENSE: Category[] = [
@@ -24,6 +25,7 @@ export const DEFAULT_EXPENSE: Category[] = [
   category("Hiếu hỉ"),
   category("Trả nợ"),
   category("Chi khác"),
+  category("Điều chỉnh số dư"),
 ];
 
 export const PERSONAL_INCOME: Category[] = [
@@ -31,6 +33,7 @@ export const PERSONAL_INCOME: Category[] = [
   category("Thưởng"),
   category("Lãi tiết kiệm"),
   category("Thu khác"),
+  category("Điều chỉnh số dư"),
 ];
 
 export const PERSONAL_EXPENSE: Category[] = [
@@ -40,6 +43,7 @@ export const PERSONAL_EXPENSE: Category[] = [
   category("Giải trí"),
   category("Sức khỏe", ["Khám bệnh", "Thuốc"]),
   category("Chi khác"),
+  category("Điều chỉnh số dư"),
 ];
 
 export const PALETTE = [

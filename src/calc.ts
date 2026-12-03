@@ -79,6 +79,19 @@ export function accountSnapshots(data: AppData): AccountSnapshot[] {
   });
 }
 
+/** Số đem đối chiếu với app ngân hàng: dư nợ của thẻ, số dư của tài khoản khác. */
+export function checkFigure(snapshot: AccountSnapshot): number {
+  return snapshot.debt ?? snapshot.available;
+}
+
+/** Khoản cần ghi để số sổ bằng số thật. Thẻ nợ thêm thì là chi. Tài khoản tiền ít đi thì là chi. */
+export function reconcileMove(book: number, actual: number, credit: boolean): { type: "t" | "x"; amount: number } | null {
+  const delta = actual - book;
+  if (delta === 0) return null;
+  const missingSpend = credit ? delta > 0 : delta < 0;
+  return { type: missingSpend ? "x" : "t", amount: Math.abs(delta) };
+}
+
 export interface MonthPoint {
   month: string;
   income: number;

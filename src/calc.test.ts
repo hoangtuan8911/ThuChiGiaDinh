@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, savingsInterest, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, reconcileMove, savingsInterest, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
 import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, parseRate, shortVnd, viewingMonth } from "./money";
-import { createPlanTable, deleteAccount, deletePlan, deletePlanTable, deleteTransaction, duplicatePlanTable, moveTransaction, openPlanTable, renameCategory, renamePlanTable, rollSavings, saveAccount, saveBudgets, savePlan, saveSplitIncome, saveTransaction, setPlanIncome, settleSavings } from "./mutate";
+import { createPlanTable, deleteAccount, deletePlan, deletePlanTable, deleteTransaction, duplicatePlanTable, moveTransaction, openPlanTable, reconcileAccount, renameCategory, renamePlanTable, rollSavings, saveAccount, saveBudgets, savePlan, saveSplitIncome, saveTransaction, setPlanIncome, settleSavings } from "./mutate";
 import type { AppData, Transaction } from "./types";
 
 function must<T extends { ok: true; data: AppData } | { ok: false; error: string }>(result: T): AppData {
@@ -758,5 +758,41 @@ describe("tiết kiệm", () => {
     expect(normalize(saved)?.deposits).toHaveLength(1);
     const broken = { ...saved, deposits: [{ ...saved.deposits[0], months: 5 }] };
     expect(normalize(broken)?.deposits).toEqual([]);
+  });
+});
+
+describe("đối soát số dư", () => {
+  it("ghi chi khi số thật thấp hơn, ghi thu khi số thật cao hơn", () => {
+    let data = freshData();
+    data = must(saveAccount(data, { id: "a1", name: "Tài khoản chính", kind: "bank", openingText: "10000000", limitText: "" }));
+    data.categories.family.expense = data.categories.family.expense.filter((item) => item.name !== "Điều chỉnh số dư");
+    const lower = must(reconcileAccount(data, { accountId: "a1", actualText: "8000000", date: "2026-12-03", scope: "family", today: "2026-12-03" }));
+    expect(lower.transactions.at(-1)).toMatchObject({ type: "x", amount: 2_000_000, category: "Điều chỉnh số dư", note: "Đối soát số dư" });
+    expect(lower.categories.family.expense.some((item) => item.name === "Điều chỉnh số dư")).toBe(true);
+    expect(accountSnapshots(lower).find((item) => item.account.id === "a1")?.available).toBe(8_000_000);
+    expect(reconcileAccount(lower, { accountId: "a1", actualText: "8000000", date: "2026-12-03", scope: "family", today: "2026-12-03" }).ok).toBe(false);
+    const higher = must(reconcileAccount(data, { accountId: "a1", actualText: "12000000", date: "2026-12-03", scope: "family", today: "2026-12-03" }));
+    expect(higher.transactions.at(-1)).toMatchObject({ type: "t", amount: 2_000_000 });
+    expect(accountSnapshots(higher).find((item) => item.account.id === "a1")?.available).toBe(12_000_000);
+    expect(reconcileMove(10_000_000, 8_000_000, false)).toEqual({ type: "x", amount: 2_000_000 });
+  });
+
+  it("thẻ nhìn theo dư nợ", () => {
+    let data = freshData();
+    data = must(saveTransaction(data, { type: "x", amountText: "1000000", date: "2026-12-01", category: "Ăn uống", sub: "", accountId: "a2", toAccountId: "", note: "" }));
+    const more = must(reconcileAccount(data, { accountId: "a2", actualText: "1500000", date: "2026-12-03", scope: "personal", today: "2026-12-03" }));
+    expect(more.transactions.at(-1)).toMatchObject({ type: "x", amount: 500_000, scope: "personal", accountId: "a2" });
+    expect(accountSnapshots(more).find((item) => item.account.id === "a2")?.debt).toBe(1_500_000);
+    const less = must(reconcileAccount(data, { accountId: "a2", actualText: "400000", date: "2026-12-03", scope: "family", today: "2026-12-03" }));
+    expect(less.transactions.at(-1)).toMatchObject({ type: "t", amount: 600_000 });
+    expect(accountSnapshots(less).find((item) => item.account.id === "a2")?.debt).toBe(400_000);
+  });
+
+  it("không đối soát tiết kiệm và không chọn ngày mai", () => {
+    let data = freshData();
+    data = must(saveAccount(data, { name: "Sổ", kind: "sv", openingText: "0", limitText: "" }));
+    const id = data.accounts.find((account) => account.kind === "sv")?.id ?? "";
+    expect(reconcileAccount(data, { accountId: id, actualText: "0", date: "2026-12-03", scope: "family", today: "2026-12-03" }).ok).toBe(false);
+    expect(reconcileAccount(data, { accountId: "a1", actualText: "1", date: "2026-12-04", scope: "family", today: "2026-12-03" }).ok).toBe(false);
   });
 });
