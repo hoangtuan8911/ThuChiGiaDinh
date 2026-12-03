@@ -303,7 +303,6 @@ button.row { font-size: 15px; font-weight: 400; border-top: 0; border-left: 0; b
 .amt.ahead { color: var(--warn); }
 .b1:disabled { opacity: 0.38; }
 .book-open { display: none; }
-.entry-menu { display: none; }
 .status-row { display: contents; }
 .chart-plot { position: relative; }
 .chart-line { position: absolute; top: 0; left: 0; pointer-events: none; }
@@ -602,39 +601,16 @@ button.menu-label.on::after { content: "▾"; }
     display: block;
     padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
   }
-  header { padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px; }
-  h1 { font-size: 16px; }
-  .menu-btn { padding: 6px 10px; font-size: 14px; }
-  .mn { margin-top: 4px; gap: 10px; }
-  .mn b { font-size: 15px; min-width: 0; }
-  .mn b small { font-size: 11px; }
-  .mn button { width: 30px; height: 30px; }
+  header { padding: calc(14px + env(safe-area-inset-top, 0px)) 14px 14px; }
   main {
     display: block;
     overflow: visible;
-    margin-top: 6px;
-    padding: 0 10px 0;
+    margin-top: 8px;
+    padding: 0 12px 0;
   }
-  .banner { padding: 6px 10px; margin-bottom: 6px; font-size: 13px; border-radius: 10px; }
   .desk { display: block; }
-  .fm { display: block; overflow: visible; padding: 8px 10px; }
-  .fm.gap { margin-top: 0; }
+  .fm { display: block; overflow: visible; }
   .fm-fields { overflow: visible; }
-  .fm-dock { padding-top: 4px; }
-  .fm h3 { display: none; }
-  .fm label { margin: 4px 0 1px; font-size: 12px; }
-  .fm input,
-  .fm select,
-  .fm .seg button,
-  .fm .split-toggle {
-    padding: 6px 8px;
-    font-size: 16px;
-  }
-  .fm input[type="date"],
-  .fm input[type="month"] { height: 36px; }
-  .fm .split-toggle { margin-top: 4px; font-size: 14px; }
-  .fm .btns { margin-top: 6px; }
-  .fm .btns button { padding: 8px; }
   .scope-bar {
     gap: 8px;
     padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px));
@@ -643,83 +619,20 @@ button.menu-label.on::after { content: "▾"; }
   .scope-switch { width: 46px; height: 26px; }
   .scope-switch i { top: 3px; left: 3px; width: 20px; height: 20px; }
   .scope-switch.personal i { transform: translateX(20px); }
-  .status-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 4px 8px;
-    margin-top: 8px;
-  }
-  .status-row .cloud-line { width: auto; max-width: 100%; margin: 0; padding: 4px 8px; }
-  .status-row .status,
-  .status-row .build-time { width: auto; margin: 0; }
+  .status-row { display: none; }
   .book-open {
     display: block;
     width: 100%;
-    margin-top: 6px;
+    margin-top: 8px;
     border: 1px solid var(--bd);
     background: var(--card);
     color: var(--pri);
-    border-radius: 10px;
-    padding: 7px 10px;
+    border-radius: 12px;
+    padding: 11px 12px;
     font-weight: 700;
   }
   .desk-feed { display: none; }
   .desk-feed.on { display: block; }
-  .page.entry header {
-    padding: 0;
-    background: transparent;
-  }
-  .page.entry h1,
-  .page.entry .menu-btn,
-  .page.entry .status-row,
-  .page.entry .mn { display: none; }
-  .page.entry main { margin-top: 0; padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
-  .page.entry {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-  }
-  .page.entry main,
-  .page.entry .desk,
-  .page.entry .fm { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  .page.entry .fm { position: relative; }
-  .page.entry .fm-dock { margin-top: auto; }
-  .page.entry .seg.three { margin-right: 42px; }
-  .page.entry .entry-menu {
-    display: grid;
-    place-items: center;
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    z-index: 2;
-    width: 36px;
-    height: 36px;
-    border: 0;
-    border-radius: 10px;
-    background: var(--bd);
-    color: var(--tx);
-    font-size: 16px;
-    font-weight: 700;
-  }
-  .page.entry:has(.desk-feed.on),
-  .page.entry:has(.desk-feed.on) main,
-  .page.entry:has(.desk-feed.on) .desk {
-    display: block;
-    height: auto;
-    flex: none;
-  }
-  .page.entry:has(.desk-feed.on) .fm { flex: none; display: block; }
-  .page.family.entry:has(.desk-feed.on) header {
-    padding: 8px 12px;
-    background: linear-gradient(135deg, #166534, #0f766e);
-  }
-  .page.personal.entry:has(.desk-feed.on) header {
-    padding: 8px 12px;
-    background: linear-gradient(135deg, #c2410c, #b45309);
-  }
-  .page.entry:has(.desk-feed.on) .mn { display: flex; margin-top: 0; }
 }
 
 @media (min-width: 980px) {
