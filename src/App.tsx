@@ -12,6 +12,7 @@ import {
   activePlanTable,
   cashOutlook,
   checkFigure,
+  comparesDebt,
   reconcileMove,
   type CashMonth,
   nextBuyDate,
@@ -31,6 +32,7 @@ import { freshData } from "./defaults";
 import fontUrl from "./fonts/Roboto-Regular.ttf?url";
 import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, shortVnd, todayISO, viewingMonth } from "./money";
 import {
+  ADJUST_CATEGORY,
   addCategory,
   addSub,
   createPlanTable,
@@ -83,7 +85,7 @@ const HELP: { title: string; body: string }[] = [
   { title: "Sửa, xóa, sắp xếp", body: "Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch để đưa lên form. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước." },
   { title: "Tìm khoản đã chi", body: "Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng để mở khoản đó ra sửa." },
   { title: "Chuyển tháng", body: "Nút ◀ ▶ đổi tháng đang xem. Cả sổ Gia đình và Cá nhân tính một tháng từ ngày 25 tháng trước đến ngày 24. Lương về sớm vào ngày 23 hoặc 24 vẫn tính vào tháng mới, không rơi xuống tháng trước. Từ ngày 25 thì đang ở tháng kế. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng." },
-  { title: "Tổng thu chi và số dư", body: "Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ. Quên ghi khoản chi thì bấm Đối soát, nhập số đang thấy trên app ngân hàng. App ghi một khoản Điều chỉnh số dư cho phần lệch, để sổ khớp lại. Không lần ra được từng món đã quên." },
+  { title: "Tổng thu chi và số dư", body: "Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ. Trong Số dư, mục Đối soát hiện số sổ và hạn mức khả dụng của thẻ. Nhập số thật. Số thật ít hơn thì ghi chi vào một danh mục, hoặc chuyển sang tài khoản khác. Số thật nhiều hơn thì ghi thu, hoặc chuyển từ tài khoản khác vào. Phần lệch là cả một khoản, không tách từng món đã quên." },
   { title: "Danh mục", body: "Mỗi sổ có danh mục riêng. Thêm, đổi tên, đổi màu, xóa danh mục cha và danh mục con của sổ đang chọn. Đổi tên cập nhật giao dịch cũ và ngân sách của sổ đó. Xóa danh mục không xóa giao dịch cũ." },
   { title: "Tài khoản", body: "Ngân hàng, ví điện tử, tiền mặt, thẻ tín dụng và tiết kiệm. Thẻ nhập dư nợ ban đầu và hạn mức. Khả dụng = hạn mức − dư nợ, không cộng vào số dư các tài khoản khác. Tiết kiệm để số dư ban đầu bằng 0, tiền vào bằng chuyển khoản. Tài khoản đã có giao dịch thì không xóa được." },
   { title: "Chuyển khoản", body: "Dùng để trả thẻ hoặc chuyển giữa các tài khoản. Không tính là thu hay chi. Chuyển vào tiết kiệm thì chọn kì hạn, lãi suất mỗi năm, và lãi nhập gốc hay trả về tài khoản khác. App tự chia lãi suất cho 12 tháng. Sau ngày đáo hạn, mở app là lãi được ghi và sổ tự đáo hạn. Đúng ngày đáo hạn thì chưa tự ghi, để còn tất toán. Rút sớm thì vào Số dư, bấm Tất toán, nhập tài khoản nhận và số lãi ngân hàng báo." },
@@ -2184,70 +2186,123 @@ function depositTerm(data: AppData, tx: Transaction): string {
 
 function ReconcilePanel({ data, scope, onCommit, onError }: { data: AppData; scope: LedgerScope; onCommit: (next: AppData) => void; onError: (text: string) => void }) {
   const snaps = accountSnapshots(data).filter((snapshot) => snapshot.account.kind !== "sv");
-  const [accountId, setAccountId] = useState<string | null>(null);
-  const [actual, setActual] = useState("");
+  const [actuals, setActuals] = useState<Record<string, string>>({});
   const [date, setDate] = useState(todayISO);
   const [book, setBook] = useState<LedgerScope>(scope);
-  if (snaps.length === 0 && accountId === null) return null;
-  const current = snaps.find((snapshot) => snapshot.account.id === accountId) ?? null;
-  const figure = current ? checkFigure(current) : 0;
-  const parsed = actual.trim() && !isAmountDraft(actual) ? parseAmount(actual) : null;
-  const move = current && parsed !== null && parsed >= 0 ? reconcileMove(figure, parsed, current.account.kind === "cr") : undefined;
+  const [how, setHow] = useState<Record<string, "category" | "transfer">>({});
+  const [category, setCategory] = useState<Record<string, string>>({});
+  const [otherId, setOtherId] = useState<Record<string, string>>({});
+  if (snaps.length === 0) return null;
+  const others = data.accounts.filter((account) => account.kind !== "sv");
 
-  function begin(id: string) {
-    setAccountId(id);
-    setActual("");
-    setDate(todayISO());
-    setBook(scope);
+  function chosenCategory(flow: "income" | "expense", accountId: string): string {
+    const names = listOf(data, book, flow).map((item) => item.name);
+    const options = names.includes(ADJUST_CATEGORY) ? names : [...names, ADJUST_CATEGORY];
+    const current = category[accountId] ?? "";
+    if (options.includes(current)) return current;
+    if (options.includes(ADJUST_CATEGORY)) return ADJUST_CATEGORY;
+    return options[0] ?? "";
   }
 
-  function save() {
-    if (!current) return;
-    const result = reconcileAccount(data, { accountId: current.account.id, actualText: actual, date, scope: book, today: todayISO() });
+  function save(accountId: string, actualText: string, flow: "income" | "expense") {
+    const result = reconcileAccount(data, {
+      accountId,
+      actualText,
+      date,
+      scope: book,
+      today: todayISO(),
+      how: how[accountId] ?? "category",
+      category: chosenCategory(flow, accountId),
+      otherAccountId: otherId[accountId] ?? "",
+    });
     if (!result.ok) {
       onError(result.error);
       return;
     }
     onCommit(result.data);
-    setAccountId(null);
   }
 
   return (
     <>
       <h3>Đối soát số dư</h3>
-      <small className="hint">Quên ghi khoản thì nhập đúng số trên app ngân hàng. App ghi một khoản chênh để sổ khớp. Không lần lại được từng món đã quên.</small>
-      {snaps.map((snapshot) => (
-        <div className="row" key={snapshot.account.id}>
-          <div className="l">
-            <b>{KIND_ICON[snapshot.account.kind]} {snapshot.account.name}</b>
-            <small>{snapshot.account.kind === "cr" ? "Dư nợ sổ " : "Sổ đang "}{formatVnd(checkFigure(snapshot))}</small>
+      <small className="hint">Nhập số thật của từng tài khoản. Thẻ nhập hạn mức khả dụng. App hiện phần lệch và cách ghi.</small>
+      <label htmlFor="reconcile-date">Ngày của khoản lệch</label>
+      <input id="reconcile-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+      <div className="seg">
+        <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>{SCOPE_LABEL.family}</button>
+        <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>{SCOPE_LABEL.personal}</button>
+      </div>
+      {snaps.map((snapshot) => {
+        const id = snapshot.account.id;
+        const text = actuals[id] ?? "";
+        const byDebt = comparesDebt(snapshot);
+        const figure = checkFigure(snapshot);
+        const parsed = text.trim() && !isAmountDraft(text) ? parseAmount(text) : null;
+        const move = parsed !== null && parsed >= 0 ? reconcileMove(figure, parsed, byDebt) : undefined;
+        const mode = how[id] ?? "category";
+        const flow = move?.type === "t" ? "income" : "expense";
+        const names = move ? listOf(data, book, flow).map((item) => item.name) : [];
+        const options = names.includes(ADJUST_CATEGORY) ? names : [...names, ADJUST_CATEGORY];
+        const picked = chosenCategory(flow, id);
+        const label = byDebt ? "Dư nợ sổ" : snapshot.account.kind === "cr" ? "Khả dụng" : "Sổ đang";
+        return (
+          <div key={id}>
+            <div className="row">
+              <div className="l">
+                <b>{KIND_ICON[snapshot.account.kind]} {snapshot.account.name}</b>
+                <small>{label} {formatVnd(figure)}{byDebt ? " · chưa có hạn mức" : ""}</small>
+              </div>
+            </div>
+            <label htmlFor={`reconcile-${id}`}>{byDebt ? "Dư nợ thật" : snapshot.account.kind === "cr" ? "Khả dụng thật" : "Số dư thật"}</label>
+            <MoneyField id={`reconcile-${id}`} value={text} onChange={(value) => setActuals((prev) => ({ ...prev, [id]: value }))} />
+            {parsed === null ? (
+              <small className="hint">Nhập số đang thấy. Hết tiền thì nhập 0.</small>
+            ) : !move ? (
+              <small className="hint">Đã khớp.</small>
+            ) : (
+              <>
+                <small className="hint">
+                  Lệch {formatVnd(move.amount)}. {gapHint(snapshot.account.kind, byDebt, move.type)}
+                </small>
+                <div className="seg">
+                  <button type="button" className={mode === "category" ? "on p" : ""} onClick={() => setHow((prev) => ({ ...prev, [id]: "category" }))}>
+                    {move.type === "x" ? "Ghi chi" : "Ghi thu"}
+                  </button>
+                  <button type="button" className={mode === "transfer" ? "on p" : ""} onClick={() => setHow((prev) => ({ ...prev, [id]: "transfer" }))}>
+                    {move.type === "x" ? "Chuyển đi" : "Chuyển vào"}
+                  </button>
+                </div>
+                {mode === "category" ? (
+                  <select aria-label="Danh mục khoản lệch" value={picked} onChange={(event) => setCategory((prev) => ({ ...prev, [id]: event.target.value }))}>
+                    {options.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                ) : (
+                  <select aria-label="Tài khoản còn lại" value={otherId[id] ?? ""} onChange={(event) => setOtherId((prev) => ({ ...prev, [id]: event.target.value }))}>
+                    <option value="">— Chọn tài khoản —</option>
+                    {others.filter((account) => account.id !== id).map((account) => (
+                      <option key={account.id} value={account.id}>{account.name}</option>
+                    ))}
+                  </select>
+                )}
+                <div className="btns">
+                  <button type="button" className="b1" onClick={() => save(id, text, flow)}>Ghi khoản lệch</button>
+                </div>
+              </>
+            )}
           </div>
-          <button type="button" className="b2 mini" onClick={() => begin(snapshot.account.id)}>Đối soát</button>
-        </div>
-      ))}
-      {current && (
-        <>
-          <label htmlFor="reconcile-actual">{current.account.kind === "cr" ? "Dư nợ trên app ngân hàng" : "Số dư trên app ngân hàng"}</label>
-          <MoneyField id="reconcile-actual" value={actual} onChange={setActual} />
-          <small className="hint">
-            Sổ đang {formatVnd(figure)}.
-            {parsed === null ? " Nhập số đang thấy. Hết tiền thì nhập 0." : move ? ` Lệch ${formatVnd(move.amount)}. Sẽ ghi một khoản ${move.type === "x" ? "chi" : "thu"}.` : " Đã khớp."}
-          </small>
-          <label htmlFor="reconcile-date">Ngày đối soát</label>
-          <input id="reconcile-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-          <small className="hint">Khoản chênh tính vào tháng của ngày này, mục Điều chỉnh số dư. Biết lệch từ tháng trước thì chọn một ngày của tháng đó.</small>
-          <div className="seg">
-            <button type="button" className={book === "family" ? "on p" : ""} onClick={() => setBook("family")}>{SCOPE_LABEL.family}</button>
-            <button type="button" className={book === "personal" ? "on p" : ""} onClick={() => setBook("personal")}>{SCOPE_LABEL.personal}</button>
-          </div>
-          <div className="btns">
-            <button type="button" className="b1" onClick={save}>Ghi điều chỉnh</button>
-            <button type="button" className="b2" onClick={() => setAccountId(null)}>Hủy</button>
-          </div>
-        </>
-      )}
+        );
+      })}
     </>
   );
+}
+
+function gapHint(kind: AccountKind, byDebt: boolean, type: "t" | "x"): string {
+  if (kind === "cr" && !byDebt && type === "t") return "Khả dụng thật cao hơn. Trả thẻ thì chuyển từ tài khoản đã trả. Hoàn tiền thì ghi thu.";
+  if (kind === "cr" && !byDebt) return "Khả dụng thật thấp hơn. Thường là đã quẹt thẻ mà quên ghi chi.";
+  if (byDebt && type === "x") return "Dư nợ thật cao hơn. Ghi chi nếu đã quẹt thẻ. Chuyển đi nếu đã rút tiền mặt từ thẻ.";
+  if (byDebt) return "Dư nợ thật thấp hơn. Thường là đã trả thẻ: chuyển từ tài khoản đã trả.";
+  if (type === "x") return "Số thật ít hơn. Ghi chi nếu đã tiêu. Chuyển đi nếu tiền đang nằm ở tài khoản khác.";
+  return "Số thật nhiều hơn. Ghi thu nếu có tiền vào. Chuyển vào nếu tiền lấy từ tài khoản khác.";
 }
 
 function SavingsPanel({ data, onCommit, onError }: { data: AppData; onCommit: (next: AppData) => void; onError: (text: string) => void }) {

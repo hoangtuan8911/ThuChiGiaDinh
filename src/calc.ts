@@ -79,16 +79,21 @@ export function accountSnapshots(data: AppData): AccountSnapshot[] {
   });
 }
 
-/** Số đem đối chiếu với app ngân hàng: dư nợ của thẻ, số dư của tài khoản khác. */
-export function checkFigure(snapshot: AccountSnapshot): number {
-  return snapshot.debt ?? snapshot.available;
+/** Thẻ chưa có hạn mức thì đối chiếu theo dư nợ. Còn lại đối chiếu số dư, hoặc hạn mức khả dụng. */
+export function comparesDebt(snapshot: AccountSnapshot): boolean {
+  return snapshot.account.kind === "cr" && !(snapshot.account.limit && snapshot.account.limit > 0);
 }
 
-/** Khoản cần ghi để số sổ bằng số thật. Thẻ nợ thêm thì là chi. Tài khoản tiền ít đi thì là chi. */
-export function reconcileMove(book: number, actual: number, credit: boolean): { type: "t" | "x"; amount: number } | null {
+/** Số đem đối chiếu với app ngân hàng. */
+export function checkFigure(snapshot: AccountSnapshot): number {
+  return comparesDebt(snapshot) ? (snapshot.debt ?? 0) : snapshot.available;
+}
+
+/** Khoản cần ghi để số sổ bằng số thật. Số thật ít hơn thì là chi. Thẻ chưa có hạn mức thì dư nợ cao hơn là chi. */
+export function reconcileMove(book: number, actual: number, byDebt: boolean): { type: "t" | "x"; amount: number } | null {
   const delta = actual - book;
   if (delta === 0) return null;
-  const missingSpend = credit ? delta > 0 : delta < 0;
+  const missingSpend = byDebt ? delta > 0 : delta < 0;
   return { type: missingSpend ? "x" : "t", amount: Math.abs(delta) };
 }
 

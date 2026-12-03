@@ -766,33 +766,59 @@ describe("đối soát số dư", () => {
     let data = freshData();
     data = must(saveAccount(data, { id: "a1", name: "Tài khoản chính", kind: "bank", openingText: "10000000", limitText: "" }));
     data.categories.family.expense = data.categories.family.expense.filter((item) => item.name !== "Điều chỉnh số dư");
-    const lower = must(reconcileAccount(data, { accountId: "a1", actualText: "8000000", date: "2026-12-03", scope: "family", today: "2026-12-03" }));
+    const fix = { how: "category" as const, category: "Điều chỉnh số dư", otherAccountId: "" };
+    const lower = must(reconcileAccount(data, { accountId: "a1", actualText: "8000000", date: "2026-12-03", scope: "family", today: "2026-12-03", ...fix }));
     expect(lower.transactions.at(-1)).toMatchObject({ type: "x", amount: 2_000_000, category: "Điều chỉnh số dư", note: "Đối soát số dư" });
     expect(lower.categories.family.expense.some((item) => item.name === "Điều chỉnh số dư")).toBe(true);
     expect(accountSnapshots(lower).find((item) => item.account.id === "a1")?.available).toBe(8_000_000);
-    expect(reconcileAccount(lower, { accountId: "a1", actualText: "8000000", date: "2026-12-03", scope: "family", today: "2026-12-03" }).ok).toBe(false);
-    const higher = must(reconcileAccount(data, { accountId: "a1", actualText: "12000000", date: "2026-12-03", scope: "family", today: "2026-12-03" }));
-    expect(higher.transactions.at(-1)).toMatchObject({ type: "t", amount: 2_000_000 });
+    expect(reconcileAccount(lower, { accountId: "a1", actualText: "8000000", date: "2026-12-03", scope: "family", today: "2026-12-03", ...fix }).ok).toBe(false);
+    const higher = must(reconcileAccount(data, { accountId: "a1", actualText: "12000000", date: "2026-12-03", scope: "family", today: "2026-12-03", ...fix, category: "Thu khác" }));
+    expect(higher.transactions.at(-1)).toMatchObject({ type: "t", amount: 2_000_000, category: "Thu khác" });
     expect(accountSnapshots(higher).find((item) => item.account.id === "a1")?.available).toBe(12_000_000);
     expect(reconcileMove(10_000_000, 8_000_000, false)).toEqual({ type: "x", amount: 2_000_000 });
   });
 
-  it("thẻ nhìn theo dư nợ", () => {
+  it("chuyển phần lệch sang tài khoản khác", () => {
     let data = freshData();
+    data = must(saveAccount(data, { id: "a1", name: "Tài khoản chính", kind: "bank", openingText: "10000000", limitText: "" }));
+    data = must(saveAccount(data, { name: "Ví", kind: "ew", openingText: "0", limitText: "" }));
+    const wallet = data.accounts.find((account) => account.kind === "ew")?.id ?? "";
+    const moved = must(reconcileAccount(data, {
+      accountId: "a1", actualText: "8000000", date: "2026-12-03", scope: "family", today: "2026-12-03",
+      how: "transfer", category: "", otherAccountId: wallet,
+    }));
+    expect(moved.transactions.at(-1)).toMatchObject({ type: "p", amount: 2_000_000, accountId: "a1", toAccountId: wallet });
+    expect(accountSnapshots(moved).find((item) => item.account.id === "a1")?.available).toBe(8_000_000);
+    expect(accountSnapshots(moved).find((item) => item.account.id === wallet)?.available).toBe(2_000_000);
+  });
+
+  it("thẻ có hạn mức thì đối chiếu khả dụng, chưa có hạn mức thì đối chiếu dư nợ", () => {
+    let data = freshData();
+    data = must(saveAccount(data, { id: "a2", name: "Thẻ tín dụng", kind: "cr", openingText: "0", limitText: "10000000" }));
     data = must(saveTransaction(data, { type: "x", amountText: "1000000", date: "2026-12-01", category: "Ăn uống", sub: "", accountId: "a2", toAccountId: "", note: "" }));
-    const more = must(reconcileAccount(data, { accountId: "a2", actualText: "1500000", date: "2026-12-03", scope: "personal", today: "2026-12-03" }));
-    expect(more.transactions.at(-1)).toMatchObject({ type: "x", amount: 500_000, scope: "personal", accountId: "a2" });
+    const fix = { how: "category" as const, category: "Ăn uống", otherAccountId: "" };
+    const spent = must(reconcileAccount(data, { accountId: "a2", actualText: "8000000", date: "2026-12-03", scope: "family", today: "2026-12-03", ...fix }));
+    expect(spent.transactions.at(-1)).toMatchObject({ type: "x", amount: 1_000_000, accountId: "a2" });
+    expect(accountSnapshots(spent).find((item) => item.account.id === "a2")?.available).toBe(8_000_000);
+    const paid = must(reconcileAccount(data, {
+      accountId: "a2", actualText: "9500000", date: "2026-12-03", scope: "family", today: "2026-12-03",
+      how: "transfer", category: "", otherAccountId: "a1",
+    }));
+    expect(paid.transactions.at(-1)).toMatchObject({ type: "p", amount: 500_000, accountId: "a1", toAccountId: "a2" });
+    expect(accountSnapshots(paid).find((item) => item.account.id === "a2")?.available).toBe(9_500_000);
+    let bare = freshData();
+    bare = must(saveTransaction(bare, { type: "x", amountText: "1000000", date: "2026-12-01", category: "Ăn uống", sub: "", accountId: "a2", toAccountId: "", note: "" }));
+    const more = must(reconcileAccount(bare, { accountId: "a2", actualText: "1500000", date: "2026-12-03", scope: "personal", today: "2026-12-03", ...fix, category: "Điều chỉnh số dư" }));
+    expect(more.transactions.at(-1)).toMatchObject({ type: "x", amount: 500_000, scope: "personal" });
     expect(accountSnapshots(more).find((item) => item.account.id === "a2")?.debt).toBe(1_500_000);
-    const less = must(reconcileAccount(data, { accountId: "a2", actualText: "400000", date: "2026-12-03", scope: "family", today: "2026-12-03" }));
-    expect(less.transactions.at(-1)).toMatchObject({ type: "t", amount: 600_000 });
-    expect(accountSnapshots(less).find((item) => item.account.id === "a2")?.debt).toBe(400_000);
   });
 
   it("không đối soát tiết kiệm và không chọn ngày mai", () => {
     let data = freshData();
     data = must(saveAccount(data, { name: "Sổ", kind: "sv", openingText: "0", limitText: "" }));
     const id = data.accounts.find((account) => account.kind === "sv")?.id ?? "";
-    expect(reconcileAccount(data, { accountId: id, actualText: "0", date: "2026-12-03", scope: "family", today: "2026-12-03" }).ok).toBe(false);
-    expect(reconcileAccount(data, { accountId: "a1", actualText: "1", date: "2026-12-04", scope: "family", today: "2026-12-03" }).ok).toBe(false);
+    const fix = { how: "category" as const, category: "Điều chỉnh số dư", otherAccountId: "" };
+    expect(reconcileAccount(data, { accountId: id, actualText: "0", date: "2026-12-03", scope: "family", today: "2026-12-03", ...fix }).ok).toBe(false);
+    expect(reconcileAccount(data, { accountId: "a1", actualText: "1", date: "2026-12-04", scope: "family", today: "2026-12-03", ...fix }).ok).toBe(false);
   });
 });

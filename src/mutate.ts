@@ -594,8 +594,17 @@ export function settleSavings(data: AppData, input: { depositId: number; toAccou
   return { ok: true, data: next };
 }
 
-/** Ghi một khoản chênh để số sổ bằng số đang thấy trên app ngân hàng. */
-export function reconcileAccount(data: AppData, input: { accountId: string; actualText: string; date: string; scope: LedgerScope; today: string }): Result {
+/** Ghi khoản chênh: chi hoặc thu theo danh mục, hay chuyển giữa hai tài khoản. */
+export function reconcileAccount(data: AppData, input: {
+  accountId: string;
+  actualText: string;
+  date: string;
+  scope: LedgerScope;
+  today: string;
+  how: "category" | "transfer";
+  category: string;
+  otherAccountId: string;
+}): Result {
   if (isAmountDraft(input.actualText)) return fail("Số còn dang dở. Gõ đủ số hoặc thêm k, tr.");
   const actual = input.actualText.trim() ? parseAmount(input.actualText) : null;
   if (actual === null || actual < 0) return fail("Nhập số đang thấy. Không còn tiền thì nhập 0.");
@@ -605,16 +614,40 @@ export function reconcileAccount(data: AppData, input: { accountId: string; actu
   if (account.kind === "sv") return fail("Sổ tiết kiệm đối soát bằng Tất toán.");
   const snapshot = accountSnapshots(data).find((item) => item.account.id === account.id);
   if (!snapshot) return fail("Chọn tài khoản");
-  const move = reconcileMove(checkFigure(snapshot), actual, account.kind === "cr");
+  const byDebt = account.kind === "cr" && !(account.limit && account.limit > 0);
+  const move = reconcileMove(checkFigure(snapshot), actual, byDebt);
   if (!move) return fail("Số đã khớp, không cần điều chỉnh.");
   const next = copy(data);
+  if (input.how === "transfer") {
+    const other = next.accounts.find((item) => item.id === input.otherAccountId);
+    if (!other || other.id === account.id) return fail("Chọn tài khoản còn lại");
+    if (other.kind === "sv") return fail("Không chuyển vào sổ tiết kiệm ở đây. Hãy dùng Chuyển khoản.");
+    const from = move.type === "x" ? account.id : other.id;
+    const to = move.type === "x" ? other.id : account.id;
+    return saveTransaction(next, {
+      type: "p",
+      amountText: String(move.amount),
+      date: input.date,
+      category: "",
+      sub: "",
+      accountId: from,
+      toAccountId: to,
+      note: "Đối soát số dư",
+      scope: input.scope,
+    });
+  }
+  const category = input.category.trim();
+  if (!category) return fail("Chọn danh mục");
   const list = listOf(next, input.scope, move.type === "t" ? "income" : "expense");
-  if (!list.some((item) => item.name === ADJUST_CATEGORY)) list.push({ name: ADJUST_CATEGORY, subs: [] });
+  if (!list.some((item) => item.name === category)) {
+    if (category !== ADJUST_CATEGORY) return fail("Chọn danh mục");
+    list.push({ name: ADJUST_CATEGORY, subs: [] });
+  }
   return saveTransaction(next, {
     type: move.type,
     amountText: String(move.amount),
     date: input.date,
-    category: ADJUST_CATEGORY,
+    category,
     sub: "",
     accountId: account.id,
     toAccountId: "",
