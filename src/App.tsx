@@ -754,6 +754,20 @@ export function App() {
       <header>
         <div className="top">
           <h1 onClick={onTitle}>💰 Thu Chi Gia Đình</h1>
+          <div className="scope-bar">
+            <button type="button" className={scope === "family" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("family")}>Gia đình</button>
+            <button
+              type="button"
+              className={`scope-switch ${scope}`}
+              role="switch"
+              aria-checked={scope === "personal"}
+              aria-label={scope === "family" ? "Đang sổ Gia đình, gạt sang Cá nhân" : "Đang sổ Cá nhân, gạt sang Gia đình"}
+              onClick={() => chooseScope(scope === "family" ? "personal" : "family")}
+            >
+              <i />
+            </button>
+            <button type="button" className={scope === "personal" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("personal")}>Cá nhân</button>
+          </div>
           <button type="button" className="menu-btn" aria-haspopup="dialog" onClick={() => push({ kind: "menu", side: "right" })}>☰ Menu</button>
         </div>
         <input ref={fileRef} className="hidden" type="file" accept="application/json,.json" onChange={(event) => void onRestoreFile(event)} />
@@ -797,6 +811,7 @@ export function App() {
             <button type="button" onClick={() => { saveUndo(null); setHasUndo(false); }}>Giữ bản này</button>
           </div>
         )}
+        <div className="desk">
         <div className="c fm gap" id="fm" ref={formRef}>
           <h3>{editing === null ? "Thêm giao dịch" : "Sửa giao dịch"}</h3>
           <div className="seg three">
@@ -1038,6 +1053,7 @@ export function App() {
             <button type="button" className="b1" onClick={onSave}>Lưu</button>
           </div>
         </div>
+        <div className="desk-feed">
         <Fold
           label="Chi tiết theo mục"
           income={totals.income}
@@ -1113,21 +1129,9 @@ export function App() {
             </Fold>
           );
         })}
+        </div>
+        </div>
       </main>
-      <div className="scope-bar">
-        <button type="button" className={scope === "family" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("family")}>Gia đình</button>
-        <button
-          type="button"
-          className={`scope-switch ${scope}`}
-          role="switch"
-          aria-checked={scope === "personal"}
-          aria-label={scope === "family" ? "Đang sổ Gia đình, gạt sang Cá nhân" : "Đang sổ Cá nhân, gạt sang Gia đình"}
-          onClick={() => chooseScope(scope === "family" ? "personal" : "family")}
-        >
-          <i />
-        </button>
-        <button type="button" className={scope === "personal" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("personal")}>Cá nhân</button>
-      </div>
       {dialogs.map((dialog, index) => dialog.kind === "menu" ? (
         <MenuDrawer
           key={index}
