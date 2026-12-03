@@ -1,4 +1,6 @@
-export type AccountKind = "bank" | "ew" | "cash" | "cr";
+export type AccountKind = "bank" | "ew" | "cash" | "cr" | "sv";
+/** Lãi nhập gốc rồi đáo hạn, hoặc lãi trả về một tài khoản khác. */
+export type SavingsInterest = "compound" | "payout";
 export type TxType = "t" | "x" | "p";
 /** Khoản chi sẽ mua lại sau một số tháng hoặc năm. */
 export type RepeatUnit = "month" | "year";
@@ -54,6 +56,28 @@ export interface Transaction {
   repeat?: Repeat;
 }
 
+/** Một sổ tiết kiệm, sinh ra khi chuyển tiền vào tài khoản tiết kiệm. */
+export interface SavingsDeposit {
+  id: number;
+  /** Tài khoản tiết kiệm đang giữ tiền. */
+  accountId: string;
+  /** Chuyển khoản đã gửi tiền vào. */
+  transferId: number;
+  principal: number;
+  /** Ngày bắt đầu kì hiện tại. */
+  start: string;
+  /** 3, 6, 9, 12 hoặc 24 tháng. */
+  months: number;
+  /** Lãi suất %/năm. */
+  rate: number;
+  interest: SavingsInterest;
+  /** Tài khoản nhận lãi khi không nhập gốc. */
+  payoutAccountId?: string;
+  scope: LedgerScope;
+  /** Ngày tất toán. Còn trống là sổ đang gửi. */
+  closed?: string;
+}
+
 export interface Books {
   income: Category[];
   expense: Category[];
@@ -86,6 +110,7 @@ export interface AppData {
   transactions: Transaction[];
   planTables: PlanTable[];
   activePlanId: number;
+  deposits: SavingsDeposit[];
   lastBackup?: string;
 }
 

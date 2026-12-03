@@ -1,9 +1,9 @@
-import { parseRepeat, PLAN_EVERY_MAX } from "./calc";
+import { parseRepeat, PLAN_EVERY_MAX, SAVINGS_TERMS } from "./calc";
 import { emptyPlanTable, freshData } from "./defaults";
-import { isMonthKey, viewingMonth } from "./money";
-import type { Account, AccountKind, AppData, Books, Category, LedgerScope, PlanItem, PlanTable, Transaction, TxType } from "./types";
+import { isIsoDate, isMonthKey, viewingMonth } from "./money";
+import type { Account, AccountKind, AppData, Books, Category, LedgerScope, PlanItem, PlanTable, SavingsDeposit, Transaction, TxType } from "./types";
 
-const KINDS = new Set<AccountKind>(["bank", "ew", "cash", "cr"]);
+const KINDS = new Set<AccountKind>(["bank", "ew", "cash", "cr", "sv"]);
 const TYPES = new Set<TxType>(["t", "x", "p"]);
 
 /** Đọc sổ mới hoặc bản HTML cũ (`tx`, `accs`, `cats`, `bud`). Trả null nếu không phải sổ. */
@@ -33,6 +33,7 @@ function fromCurrent(record: Record<string, unknown>): AppData {
   const plans = readPlanTables(record);
   data.planTables = plans.tables;
   data.activePlanId = plans.active;
+  data.deposits = asDeposits(record.deposits);
   if (typeof record.lastBackup === "string") data.lastBackup = record.lastBackup;
   return data;
 }
@@ -228,6 +229,39 @@ function asPlanItems(value: unknown, fallbackStart: string): PlanItem[] {
     });
   }
   return items;
+}
+
+function asDeposits(value: unknown): SavingsDeposit[] {
+  if (!Array.isArray(value)) return [];
+  const deposits: SavingsDeposit[] = [];
+  const terms = new Set<number>(SAVINGS_TERMS);
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    const id = numberOr(item.id, NaN);
+    const principal = numberOr(item.principal, NaN);
+    const months = numberOr(item.months, NaN);
+    const rate = numberOr(item.rate, NaN);
+    const start = typeof item.start === "string" ? item.start : "";
+    const accountId = typeof item.accountId === "string" ? item.accountId : "";
+    const transferId = numberOr(item.transferId, NaN);
+    if (!Number.isInteger(id) || !Number.isInteger(transferId) || !accountId || !(principal > 0)) continue;
+    if (!terms.has(months) || !(rate > 0) || rate > 30 || !isIsoDate(start)) continue;
+    const deposit: SavingsDeposit = {
+      id,
+      accountId,
+      transferId,
+      principal,
+      start,
+      months,
+      rate,
+      interest: item.interest === "payout" ? "payout" : "compound",
+      scope: item.scope === "personal" ? "personal" : "family",
+    };
+    if (typeof item.payoutAccountId === "string" && item.payoutAccountId) deposit.payoutAccountId = item.payoutAccountId;
+    if (typeof item.closed === "string" && isIsoDate(item.closed)) deposit.closed = item.closed;
+    deposits.push(deposit);
+  }
+  return deposits;
 }
 
 function numberOr(value: unknown, fallback: number): number {

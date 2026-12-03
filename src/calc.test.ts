@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, savingsInterest, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
-import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, viewingMonth } from "./money";
-import { createPlanTable, deleteAccount, deletePlan, deletePlanTable, duplicatePlanTable, moveTransaction, openPlanTable, renameCategory, renamePlanTable, saveAccount, saveBudgets, savePlan, saveSplitIncome, saveTransaction, setPlanIncome } from "./mutate";
+import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, parseRate, viewingMonth } from "./money";
+import { createPlanTable, deleteAccount, deletePlan, deletePlanTable, deleteTransaction, duplicatePlanTable, moveTransaction, openPlanTable, renameCategory, renamePlanTable, rollSavings, saveAccount, saveBudgets, savePlan, saveSplitIncome, saveTransaction, setPlanIncome, settleSavings } from "./mutate";
 import type { AppData, Transaction } from "./types";
 
 function must<T extends { ok: true; data: AppData } | { ok: false; error: string }>(result: T): AppData {
@@ -644,5 +644,112 @@ describe("khoản sẽ chi", () => {
     });
     expect(kept?.activePlanId).toBe(4);
     expect(kept?.planTables[0]?.items[0]?.every).toBe(60);
+  });
+});
+
+describe("tiết kiệm", () => {
+  function book() {
+    let data = freshData();
+    data = must(saveAccount(data, { name: "Sổ tiết kiệm", kind: "sv", openingText: "0", limitText: "" }));
+    const id = data.accounts.find((account) => account.kind === "sv")?.id ?? "";
+    return { data, id };
+  }
+
+  function send(data: AppData, id: string, extra?: Partial<{ months: number; rateText: string; interest: "compound" | "payout"; payoutAccountId: string; amountText: string; date: string }>) {
+    return saveTransaction(data, {
+      type: "p",
+      amountText: extra?.amountText ?? "100000000",
+      date: extra?.date ?? "2026-01-15",
+      category: "",
+      sub: "",
+      accountId: "a1",
+      toAccountId: id,
+      note: "",
+      scope: "family",
+      savings: {
+        months: extra?.months ?? 6,
+        rateText: extra?.rateText ?? "6",
+        interest: extra?.interest ?? "compound",
+        payoutAccountId: extra?.payoutAccountId ?? "",
+      },
+    });
+  }
+
+  it("tính lãi bằng lãi suất năm chia 12, nhân kì hạn và số tiền", () => {
+    expect(parseRate("5,5")).toBe(5.5);
+    expect(parseRate("6%")).toBe(6);
+    expect(savingsInterest(100_000_000, 6, 6)).toBe(3_000_000);
+    expect(savingsInterest(100_000_000, 5.5, 12)).toBe(5_500_000);
+  });
+
+  it("chuyển vào tiết kiệm thì mở sổ, không rút bằng chuyển thường", () => {
+    const { data, id } = book();
+    const saved = must(send(data, id));
+    expect(saved.deposits).toHaveLength(1);
+    expect(saved.deposits[0]).toMatchObject({ accountId: id, principal: 100_000_000, months: 6, rate: 6, interest: "compound", start: "2026-01-15" });
+    expect(accountSnapshots(saved).find((item) => item.account.id === id)?.available).toBe(100_000_000);
+    expect(send(data, id, { months: 5 }).ok).toBe(false);
+    expect(send(data, id, { rateText: "0" }).ok).toBe(false);
+    expect(saveTransaction(saved, {
+      type: "p", amountText: "1000000", date: "2026-02-01", category: "", sub: "", accountId: id, toAccountId: "a1", note: "",
+    }).ok).toBe(false);
+  });
+
+  it("sau ngày đáo hạn thì cộng lãi vào gốc và gửi tiếp, đúng ngày thì chưa ghi", () => {
+    const { data, id } = book();
+    const saved = must(send(data, id));
+    expect(rollSavings(saved, "2026-07-15")).toBe(saved);
+    const once = rollSavings(saved, "2026-07-16");
+    expect(once.deposits[0]).toMatchObject({ principal: 103_000_000, start: "2026-07-15" });
+    expect(once.transactions.filter((tx) => tx.category === "Lãi tiết kiệm")).toEqual([
+      expect.objectContaining({ type: "t", amount: 3_000_000, accountId: id, date: "2026-07-15" }),
+    ]);
+    const twice = rollSavings(saved, "2027-01-16");
+    expect(twice.deposits[0]?.principal).toBe(106_090_000);
+    expect(twice.transactions.filter((tx) => tx.category === "Lãi tiết kiệm").map((tx) => tx.amount)).toEqual([3_000_000, 3_090_000]);
+    expect(rollSavings(twice, "2027-01-16")).toBe(twice);
+  });
+
+  it("lãi về tài khoản khác thì ghi thu ở đó, gốc không đổi", () => {
+    const { data, id } = book();
+    const saved = must(send(data, id, { interest: "payout", payoutAccountId: "a1" }));
+    const rolled = rollSavings(saved, "2026-07-16");
+    expect(rolled.deposits[0]?.principal).toBe(100_000_000);
+    expect(rolled.transactions.find((tx) => tx.category === "Lãi tiết kiệm")).toMatchObject({ accountId: "a1", amount: 3_000_000 });
+    expect(accountSnapshots(rolled).find((item) => item.account.id === "a1")?.available).toBe(-97_000_000);
+  });
+
+  it("tất toán sớm chuyển gốc và ghi đúng số lãi được nhập", () => {
+    const { data, id } = book();
+    const saved = must(send(data, id));
+    const depositId = saved.deposits[0]?.id ?? 0;
+    const settled = must(settleSavings(saved, { depositId, toAccountId: "a1", interestText: "100000", date: "2026-03-01", today: "2026-03-01" }));
+    expect(settled.deposits[0]?.closed).toBe("2026-03-01");
+    expect(accountSnapshots(settled).find((item) => item.account.id === id)?.available).toBe(0);
+    expect(accountSnapshots(settled).find((item) => item.account.id === "a1")?.available).toBe(100_000);
+    expect(rollSavings(settled, "2026-08-01")).toBe(settled);
+    expect(settleSavings(saved, { depositId, toAccountId: id, interestText: "0", date: "2026-03-01", today: "2026-03-01" }).ok).toBe(false);
+  });
+
+  it("sửa và xóa được khi chưa đáo hạn", () => {
+    const { data, id } = book();
+    const saved = must(send(data, id));
+    const transferId = saved.deposits[0]?.transferId ?? 0;
+    const edited = must(saveTransaction(saved, {
+      id: transferId, type: "p", amountText: "50000000", date: "2026-01-15", category: "", sub: "", accountId: "a1", toAccountId: id, note: "", scope: "family",
+      savings: { months: 12, rateText: "5,5", interest: "compound", payoutAccountId: "" },
+    }));
+    expect(edited.deposits[0]).toMatchObject({ principal: 50_000_000, months: 12, rate: 5.5 });
+    const removed = must(deleteTransaction(edited, transferId));
+    expect(removed.deposits).toEqual([]);
+    expect(removed.transactions.some((tx) => tx.id === transferId)).toBe(false);
+  });
+
+  it("mở lại sổ cũ vẫn giữ khoản tiết kiệm hợp lệ", () => {
+    const { data, id } = book();
+    const saved = must(send(data, id));
+    expect(normalize(saved)?.deposits).toHaveLength(1);
+    const broken = { ...saved, deposits: [{ ...saved.deposits[0], months: 5 }] };
+    expect(normalize(broken)?.deposits).toEqual([]);
   });
 });

@@ -19,6 +19,15 @@ export function parseAmount(input: string): number | null {
   return amount;
 }
 
+/** `5,5`, `5.5` hoặc `6%`. Trả về số phần trăm mỗi năm. */
+export function parseRate(input: string): number | null {
+  const text = input.trim().replace("%", "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const value = Number(text);
+  if (!(value > 0) || value > 30) return null;
+  return value;
+}
+
 /** `1,5` hoặc `50t` là đang gõ dở, chưa phải số tiền chốt. */
 export function isAmountDraft(input: string): boolean {
   const text = input.trim().toLowerCase();
@@ -270,4 +279,15 @@ export function isIsoDate(value: string): boolean {
   const [year, month, day] = value.split("-").map(Number);
   const date = new Date(year, month - 1, day);
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
+/** Cộng tháng, giữ ngày. Ngày 31 cộng 1 tháng thì về ngày cuối tháng sau. */
+export function addCalendarMonths(iso: string, months: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const total = year * 12 + (month - 1) + months;
+  const nextYear = Math.floor(total / 12);
+  const nextMonth = total % 12;
+  const lastDay = new Date(nextYear, nextMonth + 1, 0).getDate();
+  const nextDay = Math.min(day, lastDay);
+  return `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}-${String(nextDay).padStart(2, "0")}`;
 }

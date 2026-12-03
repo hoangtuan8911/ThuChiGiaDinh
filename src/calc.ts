@@ -1,6 +1,6 @@
 import { emptyPlanTable, PALETTE } from "./defaults";
-import { dateInLedgerMonth, formatDay, formatVnd, incomeBounds, isIsoDate, isMonthKey, monthBounds, shiftMonth } from "./money";
-import type { Account, AppData, Category, LedgerScope, PlanItem, PlanTable, Repeat, ReportScope, Tone, Transaction, TxType } from "./types";
+import { addCalendarMonths, dateInLedgerMonth, formatDay, formatVnd, incomeBounds, isIsoDate, isMonthKey, monthBounds, shiftMonth } from "./money";
+import type { Account, AppData, Category, LedgerScope, PlanItem, PlanTable, Repeat, ReportScope, SavingsDeposit, Tone, Transaction, TxType } from "./types";
 
 export interface AccountSnapshot {
   account: Account;
@@ -707,6 +707,22 @@ export function planYearTotals(table: PlanTable, scope: ReportScope, from: strin
     const income = slice.reduce((sum, row) => sum + row.income, 0);
     return { year, expense, income, left: income - expense };
   });
+}
+
+export const SAVINGS_TERMS = [3, 6, 9, 12, 24] as const;
+export const SAVINGS_INCOME = "Lãi tiết kiệm";
+
+/** Lãi đơn: gốc × (lãi suất năm / 12) × số tháng kì hạn. */
+export function savingsInterest(principal: number, rate: number, months: number): number {
+  return Math.round(principal * (rate / 100) / 12 * months);
+}
+
+export function savingsDue(deposit: SavingsDeposit): string {
+  return addCalendarMonths(deposit.start, deposit.months);
+}
+
+export function formatRate(rate: number): string {
+  return `${String(rate).replace(".", ",")}%/năm`;
 }
 
 export function backupAgeDays(lastBackup: string | undefined, today: string): number | null {

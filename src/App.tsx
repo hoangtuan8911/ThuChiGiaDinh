@@ -5,6 +5,7 @@ import {
   backupAgeDays,
   categoryColor,
   categorySpend,
+  formatRate,
   groupByWeek,
   monthTotals,
   moveWithinDay,
@@ -17,12 +18,15 @@ import {
   planYearTotals,
   recentAmounts,
   repeatLabel,
+  SAVINGS_TERMS,
+  savingsDue,
+  savingsInterest,
   searchExpenses,
   type AccountSnapshot,
 } from "./calc";
 import { freshData } from "./defaults";
 import fontUrl from "./fonts/Roboto-Regular.ttf?url";
-import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthLabel, monthRangeLabel, parseAmount, shiftMonth, todayISO, viewingMonth } from "./money";
+import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, todayISO, viewingMonth } from "./money";
 import {
   addCategory,
   addSub,
@@ -40,10 +44,12 @@ import {
   renameCategory,
   renamePlanTable,
   renameSub,
+  rollSavings,
   saveAccount,
   saveBudgets,
   savePlan,
   setPlanIncome,
+  settleSavings,
   saveSplitIncome,
   saveTransaction,
   setCategoryColor,
@@ -58,9 +64,9 @@ import { SOURCE } from "./source";
 import { storageNotice } from "./browserNotice";
 import { openingSwipe, swipeEdge, type ScreenEdge } from "./edge";
 import { currentRevision, loadAppData, loadMirror, loadUndo, mirrorCurrent, rememberRevision, saveAppData, saveUndo } from "./storage";
-import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type PlanItem, type Repeat, type ReportScope, type Tone, type Transaction, type TxType } from "./types";
+import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type PlanItem, type Repeat, type ReportScope, type SavingsInterest, type Tone, type Transaction, type TxType } from "./types";
 
-const KIND_ICON: Record<AccountKind, string> = { bank: "🏦", ew: "📱", cash: "💵", cr: "💳" };
+const KIND_ICON: Record<AccountKind, string> = { bank: "🏦", ew: "📱", cash: "💵", cr: "💳", sv: "🪙" };
 /** Lúc build (Actions build khi đăng lên Pages), để biết trang đang mở là bản mới hay bản cũ còn kẹt trong cache. */
 const BUILD_TIME = __BUILD_TIME__;
 
@@ -75,8 +81,8 @@ const HELP: { title: string; body: string }[] = [
   { title: "Chuyển tháng", body: "Nút ◀ ▶ đổi tháng đang xem. Cả sổ Gia đình và Cá nhân tính một tháng từ ngày 25 tháng trước đến ngày 24. Lương về sớm vào ngày 23 hoặc 24 vẫn tính vào tháng mới, không rơi xuống tháng trước. Từ ngày 25 thì đang ở tháng kế. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng." },
   { title: "Tổng thu chi và số dư", body: "Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ." },
   { title: "Danh mục", body: "Mỗi sổ có danh mục riêng. Thêm, đổi tên, đổi màu, xóa danh mục cha và danh mục con của sổ đang chọn. Đổi tên cập nhật giao dịch cũ và ngân sách của sổ đó. Xóa danh mục không xóa giao dịch cũ." },
-  { title: "Tài khoản", body: "Ngân hàng, ví điện tử, tiền mặt và thẻ tín dụng. Thẻ nhập dư nợ ban đầu và hạn mức. Khả dụng = hạn mức − dư nợ, không cộng vào số dư các tài khoản khác. Tài khoản đã có giao dịch thì không xóa được." },
-  { title: "Chuyển khoản", body: "Dùng để trả thẻ hoặc chuyển giữa các tài khoản. Không tính là thu hay chi." },
+  { title: "Tài khoản", body: "Ngân hàng, ví điện tử, tiền mặt, thẻ tín dụng và tiết kiệm. Thẻ nhập dư nợ ban đầu và hạn mức. Khả dụng = hạn mức − dư nợ, không cộng vào số dư các tài khoản khác. Tiết kiệm để số dư ban đầu bằng 0, tiền vào bằng chuyển khoản. Tài khoản đã có giao dịch thì không xóa được." },
+  { title: "Chuyển khoản", body: "Dùng để trả thẻ hoặc chuyển giữa các tài khoản. Không tính là thu hay chi. Chuyển vào tiết kiệm thì chọn kì hạn, lãi suất mỗi năm, và lãi nhập gốc hay trả về tài khoản khác. App tự chia lãi suất cho 12 tháng. Sau ngày đáo hạn, mở app là lãi được ghi và sổ tự đáo hạn. Đúng ngày đáo hạn thì chưa tự ghi, để còn tất toán. Rút sớm thì vào Số dư, bấm Tất toán, nhập tài khoản nhận và số lãi ngân hàng báo." },
   { title: "Ngân sách", body: "Hạn mức chi mỗi tháng cho từng danh mục cha của sổ đang chọn. Dưới 80% bình thường, từ 80% đến 100% là Sát mức (cam), trên 100% là VƯỢT (đỏ)." },
   { title: "Cảnh báo màu", body: "Chi/Thu từ 90% tô cam, trên 100% tô đỏ. Còn lại âm và số dư âm có dấu ⚠. Thẻ còn dưới 20% hạn mức thì cam, âm thì đỏ." },
   { title: "Báo cáo", body: "Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng. Theo ngày chọn từ một ngày đến một ngày và cộng đúng khoảng đó. Bấm Xuất PDF để in báo cáo đang xem. Chuyển khoản không tính." },
@@ -110,9 +116,10 @@ type Dialog =
   | { kind: "cloud-pick"; remote: AppData; updatedAt: string };
 
 const loaded = loadAppData();
+const opened = rollSavings(loaded.data, todayISO());
 
 export function App() {
-  const [data, setData] = useState<AppData>(loaded.data);
+  const [data, setData] = useState<AppData>(opened);
   const dataRef = useRef(data);
   const [saveError, setSaveError] = useState<string | null>(loaded.error);
   const [month, setMonth] = useState(() => viewingMonth(new Date()));
@@ -134,6 +141,10 @@ export function App() {
   const [toAccountId, setToAccountId] = useState("");
   const [note, setNote] = useState("");
   const [repeat, setRepeat] = useState<Repeat | null>(null);
+  const [termMonths, setTermMonths] = useState(6);
+  const [rateText, setRateText] = useState("");
+  const [interestMode, setInterestMode] = useState<SavingsInterest>("compound");
+  const [payoutId, setPayoutId] = useState("");
   const [split, setSplit] = useState(false);
   const [familyAmount, setFamilyAmount] = useState("");
   const [personalAmount, setPersonalAmount] = useState("");
@@ -224,21 +235,24 @@ export function App() {
   }, []);
 
   function commit(next: AppData) {
-    dataRef.current = next;
-    setData(next);
-    setSaveError(saveAppData(next));
+    const rolled = rollSavings(next, todayISO());
+    dataRef.current = rolled;
+    setData(rolled);
+    setSaveError(saveAppData(rolled));
     writeDirty(true);
     if (cloudReady.current) void uploadCurrent();
   }
 
   function adoptRemote(book: AppData, updatedAt: string) {
-    dataRef.current = book;
-    setData(book);
-    setSaveError(saveAppData(book));
+    const rolled = rollSavings(book, todayISO());
+    dataRef.current = rolled;
+    setData(rolled);
+    setSaveError(saveAppData(rolled));
     writeStamp(updatedAt);
-    writeDirty(false);
+    writeDirty(rolled !== book);
     setSyncedAt(updatedAt);
     setCloudFailed(false);
+    if (rolled !== book && cloudReady.current) void uploadCurrent();
   }
 
   function markCloudDown() {
@@ -347,6 +361,12 @@ export function App() {
   }
 
   useEffect(() => {
+    if (opened === loaded.data) return;
+    setSaveError(saveAppData(opened));
+    writeDirty(true);
+  }, []);
+
+  useEffect(() => {
     let cancel = false;
     void loadMirror().then(async (mirror) => {
       if (cancel) return;
@@ -437,6 +457,10 @@ export function App() {
     setDate(todayISO());
     setNote("");
     setRepeat(null);
+    setTermMonths(6);
+    setRateText("");
+    setInterestMode("compound");
+    setPayoutId("");
     const names = nextType === "p" ? [] : listOf(book, nextScope, nextType === "t" ? "income" : "expense").map((item) => item.name);
     setCategory(names[0] ?? "");
     setSub("");
@@ -471,6 +495,11 @@ export function App() {
     setToAccountId(tx.toAccountId || "");
     setNote(tx.note ?? "");
     setRepeat(tx.type === "x" ? parseRepeat(tx.repeat) ?? null : null);
+    const deposit = (dataRef.current.deposits ?? []).find((item) => item.transferId === tx.id);
+    setTermMonths(deposit?.months ?? 6);
+    setRateText(deposit ? String(deposit.rate).replace(".", ",") : "");
+    setInterestMode(deposit?.interest ?? "compound");
+    setPayoutId(deposit?.payoutAccountId ?? "");
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -514,6 +543,9 @@ export function App() {
       note,
       scope,
       repeat: type === "x" ? repeat : null,
+      savings: type === "p" && dataRef.current.accounts.find((account) => account.id === toAccountId)?.kind === "sv"
+        ? { months: termMonths, rateText, interest: interestMode, payoutAccountId: payoutId }
+        : null,
     });
     if (!result.ok) {
       push({ kind: "msg", text: result.error });
@@ -583,7 +615,7 @@ export function App() {
   function resetAllData() {
     push({
       kind: "yes",
-      text: "Xóa toàn bộ dữ liệu (giao dịch, danh mục, tài khoản, ngân sách, khoản sẽ chi) để nhập lại từ đầu? Bản đang dùng được giữ lại để hoàn tác. Nếu đang đăng nhập Mây, sổ trên mây cũng sẽ bị xóa theo.",
+      text: "Xóa toàn bộ dữ liệu (giao dịch, danh mục, tài khoản, ngân sách, khoản sẽ chi, sổ tiết kiệm) để nhập lại từ đầu? Bản đang dùng được giữ lại để hoàn tác. Nếu đang đăng nhập Mây, sổ trên mây cũng sẽ bị xóa theo.",
       onYes: () => {
         saveUndo(dataRef.current);
         setHasUndo(true);
@@ -690,6 +722,10 @@ export function App() {
   const familyPart = parseAmount(familyAmount) ?? 0;
   const personalPart = parseAmount(personalAmount) ?? 0;
   const splitTotal = (familyPart > 0 ? familyPart : 0) + (personalPart > 0 ? personalPart : 0);
+  const savingAccount = type === "p" ? data.accounts.find((account) => account.id === toAccountId) : undefined;
+  const savingTarget = savingAccount?.kind === "sv";
+  const savingRate = parseRate(rateText);
+  const savingPreview = savingTarget && savingRate && typedAmount && typedAmount > 0 ? savingsInterest(typedAmount, savingRate, termMonths) : null;
   const cloudLine = cloudStatus({
     configured: cloudConfig() !== null,
     signedIn: cloudEmail !== null,
@@ -863,6 +899,39 @@ export function App() {
               <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
             </>
           )}
+          {savingTarget && (
+            <>
+              <label htmlFor="saving-term">Kì hạn</label>
+              <select id="saving-term" value={termMonths} onChange={(event) => setTermMonths(Number(event.target.value))}>
+                {SAVINGS_TERMS.map((months) => <option key={months} value={months}>{months} tháng</option>)}
+              </select>
+              <label htmlFor="saving-rate">Lãi suất %/năm</label>
+              <input id="saving-rate" inputMode="decimal" value={rateText} onChange={(event) => setRateText(event.target.value)} />
+              <small className="hint">App chia cho 12 rồi nhân với số tháng và số tiền gửi.</small>
+              <div className="seg">
+                <button type="button" className={interestMode === "compound" ? "on p" : ""} onClick={() => setInterestMode("compound")}>Lãi nhập gốc</button>
+                <button type="button" className={interestMode === "payout" ? "on p" : ""} onClick={() => setInterestMode("payout")}>Lãi về tài khoản</button>
+              </div>
+              {interestMode === "payout" && (
+                <>
+                  <label htmlFor="saving-payout">Tài khoản nhận lãi</label>
+                  <select id="saving-payout" value={payoutId} onChange={(event) => setPayoutId(event.target.value)}>
+                    <option value="">— Chọn tài khoản —</option>
+                    {data.accounts.filter((account) => account.id !== toAccountId).map((account) => (
+                      <option key={account.id} value={account.id}>{account.name}</option>
+                    ))}
+                  </select>
+                </>
+              )}
+              {savingPreview !== null && /^\d{4}-\d{2}-\d{2}$/.test(date) && (
+                <small className="hint">
+                  Lãi đủ hạn {formatVnd(savingPreview)}. Đáo hạn {formatFullDay(savingsDue({ id: 0, accountId: toAccountId, transferId: 0, principal: typedAmount ?? 0, start: date, months: termMonths, rate: savingRate ?? 0, interest: interestMode, scope }))}.
+                  {interestMode === "compound" ? " Sau hạn, lãi cộng vào gốc và tự gửi tiếp." : " Sau hạn, gốc gửi tiếp, lãi ghi vào mục thu của tài khoản nhận."}
+                  {" "}Đúng ngày đáo hạn thì chưa tự ghi, để còn tất toán.
+                </small>
+              )}
+            </>
+          )}
           <label>Ghi chú</label>
           <input value={note} onChange={(event) => setNote(event.target.value)} />
           {type === "x" && (
@@ -949,9 +1018,13 @@ export function App() {
                   kind: "yes",
                   text: "Xóa giao dịch này?",
                   onYes: () => {
-                    const next = deleteTransaction(dataRef.current, id);
-                    commit(next);
-                    blank(rememberedType, next);
+                    const result = deleteTransaction(dataRef.current, id);
+                    if (!result.ok) {
+                      push({ kind: "msg", text: result.error });
+                      return;
+                    }
+                    commit(result.data);
+                    blank(rememberedType, result.data);
                   },
                 });
               }}>Xóa</button>
@@ -1017,6 +1090,7 @@ export function App() {
                         {tx.type === "p" ? ` → ${accountName(data, tx.toAccountId)}` : ""}
                         {tx.note ? ` · ${tx.note}` : ""}
                         {tx.repeat ? ` · ${repeatLabel(tx.repeat)}` : ""}
+                        {depositTerm(data, tx)}
                       </small>
                       <button type="button" className="jump" onClick={(event) => { event.stopPropagation(); moveScope(tx.id); }}>
                         Chuyển sang {scope === "family" ? "Cá nhân" : "Gia đình"}
@@ -1195,6 +1269,7 @@ export function App() {
                   </div>
                 ))}
               </div>
+              <SavingsPanel data={data} onCommit={commit} onError={(text) => push({ kind: "msg", text })} />
               <div className="btns"><button type="button" className="b1" onClick={pop}>Đóng</button></div>
             </>
           )}
@@ -2026,6 +2101,88 @@ function MoneyField({ id, value, onChange }: { id?: string; value: string; onCha
   );
 }
 
+function depositTerm(data: AppData, tx: Transaction): string {
+  if (tx.type !== "p") return "";
+  const item = (data.deposits ?? []).find((deposit) => deposit.transferId === tx.id);
+  if (!item) return "";
+  return ` · ${item.months} tháng · ${formatRate(item.rate)}${item.closed ? " · đã tất toán" : ""}`;
+}
+
+function SavingsPanel({ data, onCommit, onError }: { data: AppData; onCommit: (next: AppData) => void; onError: (text: string) => void }) {
+  const open = (data.deposits ?? []).filter((deposit) => !deposit.closed);
+  const [settleId, setSettleId] = useState<number | null>(null);
+  const [toAccountId, setToAccountId] = useState("");
+  const [interest, setInterest] = useState("");
+  const [date, setDate] = useState(todayISO);
+  if (open.length === 0 && settleId === null) return null;
+  const current = open.find((deposit) => deposit.id === settleId) ?? null;
+
+  function begin(id: number) {
+    setSettleId(id);
+    setToAccountId("");
+    setInterest("");
+    setDate(todayISO());
+  }
+
+  function save() {
+    if (!current) return;
+    const result = settleSavings(data, { depositId: current.id, toAccountId, interestText: interest, date, today: todayISO() });
+    if (!result.ok) {
+      onError(result.error);
+      return;
+    }
+    onCommit(result.data);
+    setSettleId(null);
+  }
+
+  return (
+    <>
+      <h3>Sổ tiết kiệm đang gửi</h3>
+      <small className="hint">Sau ngày đáo hạn, mở app là lãi được ghi và sổ tự gửi tiếp. Đúng ngày đáo hạn thì bấm Tất toán nếu muốn rút.</small>
+      {open.map((deposit) => {
+        const account = data.accounts.find((item) => item.id === deposit.accountId);
+        const due = savingsDue(deposit);
+        const expected = savingsInterest(deposit.principal, deposit.rate, deposit.months);
+        const matured = due <= todayISO();
+        return (
+          <div className="row" key={deposit.id}>
+            <div className="l">
+              <b>{account?.name ?? "Tiết kiệm"} · {formatVnd(deposit.principal)}</b>
+              <small>
+                {deposit.months} tháng · {formatRate(deposit.rate)} · đáo hạn {formatFullDay(due)}
+                {matured ? " · đến hạn" : ""}
+                {" · "}{deposit.interest === "compound" ? "lãi nhập gốc" : "lãi về tài khoản khác"}
+                {" · lãi đủ hạn "}{formatVnd(expected)}
+              </small>
+            </div>
+            <button type="button" className="b2 mini" onClick={() => begin(deposit.id)}>Tất toán</button>
+          </div>
+        );
+      })}
+      {current && (
+        <>
+          <label htmlFor="settle-account">Tài khoản nhận tiền gốc</label>
+          <select id="settle-account" value={toAccountId} onChange={(event) => setToAccountId(event.target.value)}>
+            <option value="">— Chọn tài khoản —</option>
+            {data.accounts.filter((account) => account.id !== current.accountId && account.kind !== "sv").map((account) => (
+              <option key={account.id} value={account.id}>{account.name}</option>
+            ))}
+          </select>
+          <label htmlFor="settle-interest">Số lãi thực nhận</label>
+          <MoneyField id="settle-interest" value={interest} onChange={setInterest} />
+          <small className="hint">Tất toán sớm thì lãi suất khác. Nhập đúng số lãi ngân hàng báo. Không có lãi thì nhập 0.</small>
+          <label htmlFor="settle-date">Ngày tất toán</label>
+          <input id="settle-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <div className="btns">
+            <button type="button" className="b1" onClick={save}>Ghi tất toán</button>
+            <button type="button" className="b2" onClick={() => setSettleId(null)}>Hủy</button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 function AccountForm({ initial, onCancel, onSave, onDelete }: { initial?: Account; onCancel: () => void; onSave: (input: AccountInput) => void; onDelete?: () => void }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [kind, setKind] = useState<AccountKind>(initial?.kind ?? "bank");
@@ -2042,7 +2199,9 @@ function AccountForm({ initial, onCancel, onSave, onDelete }: { initial?: Accoun
         <option value="ew">📱 Ví điện tử</option>
         <option value="cash">💵 Tiền mặt</option>
         <option value="cr">💳 Thẻ tín dụng</option>
+        <option value="sv">🪙 Tiết kiệm</option>
       </select>
+      {kind === "sv" && <small className="hint">Nên để số dư ban đầu bằng 0. Mỗi lần chuyển tiền vào là một sổ, có kì hạn và lãi suất.</small>}
       <label>{kind === "cr" ? "Dư nợ ban đầu (đã chi, chưa trả)" : "Số dư ban đầu"}</label>
       <MoneyField value={opening} onChange={setOpening} />
       {kind === "cr" && (

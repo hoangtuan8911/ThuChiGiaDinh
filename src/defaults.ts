@@ -8,6 +8,7 @@ export const DEFAULT_INCOME: Category[] = [
   category("Lương"),
   category("Thưởng"),
   category("Kinh doanh"),
+  category("Lãi tiết kiệm"),
   category("Thu khác"),
 ];
 
@@ -28,6 +29,7 @@ export const DEFAULT_EXPENSE: Category[] = [
 export const PERSONAL_INCOME: Category[] = [
   category("Lương"),
   category("Thưởng"),
+  category("Lãi tiết kiệm"),
   category("Thu khác"),
 ];
 
@@ -79,5 +81,6 @@ export function freshData(): AppData {
     transactions: [],
     planTables: [emptyPlanTable()],
     activePlanId: 1,
+    deposits: [],
   };
 }
