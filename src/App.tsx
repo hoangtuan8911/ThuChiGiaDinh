@@ -11,6 +11,7 @@ import {
   moveWithinDay,
   activePlanTable,
   cashOutlook,
+  type CashMonth,
   nextBuyDate,
   parseRepeat,
   planHits,
@@ -26,7 +27,7 @@ import {
 } from "./calc";
 import { freshData } from "./defaults";
 import fontUrl from "./fonts/Roboto-Regular.ttf?url";
-import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, todayISO, viewingMonth } from "./money";
+import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, shortVnd, todayISO, viewingMonth } from "./money";
 import {
   addCategory,
   addSub,
@@ -86,7 +87,7 @@ const HELP: { title: string; body: string }[] = [
   { title: "Ngân sách", body: "Hạn mức chi mỗi tháng cho từng danh mục cha của sổ đang chọn. Dưới 80% bình thường, từ 80% đến 100% là Sát mức (cam), trên 100% là VƯỢT (đỏ)." },
   { title: "Cảnh báo màu", body: "Chi/Thu từ 90% tô cam, trên 100% tô đỏ. Còn lại âm và số dư âm có dấu ⚠. Thẻ còn dưới 20% hạn mức thì cam, âm thì đỏ." },
   { title: "Báo cáo", body: "Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng. Theo ngày chọn từ một ngày đến một ngày và cộng đúng khoảng đó. Bấm Xuất PDF để in báo cáo đang xem. Chuyển khoản không tính." },
-  { title: "Khoản sẽ chi", body: "Mở Menu, chọn Khoản sẽ chi. Ghi khoản hằng tháng, hoặc sau một số tháng hay một số năm, tối đa 5 năm. Chọn tháng bắt đầu để khoản không rơi vào tháng khác. Nhập thu dự kiến để thấy tháng nào chi nhiều và tháng nào chi vượt thu. Lưu được nhiều bảng, mở lại để sửa, và xuất PDF. Chưa ghi vào sổ và chưa trừ số dư. Khác với Sẽ mua lại trên từng khoản chi." },
+  { title: "Khoản sẽ chi", body: "Mở Menu, chọn Khoản sẽ chi. Ghi khoản hằng tháng, hoặc sau một số tháng hay một số năm, tối đa 5 năm. Chọn tháng bắt đầu để khoản không rơi vào tháng khác. Nhập thu dự kiến để thấy tháng nào chi nhiều và tháng nào chi vượt thu. Biểu đồ cột và đường nối cho thấy số chi từng tháng, để nhìn mức tăng giảm. Lưu được nhiều bảng, mở lại để sửa, và xuất PDF. Chưa ghi vào sổ và chưa trừ số dư. Khác với Sẽ mua lại trên từng khoản chi." },
   { title: "Xuất PDF", body: "Trong Báo cáo bấm Xuất PDF để in phần đang xem. Menu vẫn có Xuất PDF: chọn sổ, có in số dư hay không, in tháng đang xem hoặc thêm các tháng trước (tối đa 6). Biểu đồ cột của bản đó vẫn là 12 tháng, nét đứt là chi trung bình." },
   { title: "Dữ liệu trên Supabase", body: "Sổ được lưu trên Supabase. Icon mây ở đầu trang: mây gạch chéo là mất kết nối, mây thường là đang nối. Dòng chữ bên cạnh cho biết lần đồng bộ gần nhất. Mất mạng thì máy vẫn giữ sổ và đẩy lên khi có mạng lại. Mở Menu rồi chọn Mây để đăng nhập. Cùng email trên điện thoại khác thì dùng chung một sổ." },
   { title: "Dữ liệu nằm trên máy này", body: "Khi chưa đăng nhập Mây, app không gửi số liệu đi đâu. Vẫn có thể mở Menu, chọn Sao lưu ra file JSON rồi Khôi phục trên máy kia." },
@@ -1428,6 +1429,74 @@ function MenuDrawer({ side = "right", onClose, onPick, onBackup, onRestore, onRe
   );
 }
 
+function PlanTrend({ rows }: { rows: CashMonth[] }) {
+  if (rows.length === 0) return null;
+  const col = 48;
+  const plotH = 112;
+  const top = 10;
+  const width = rows.length * col;
+  const height = top + plotH + 34;
+  const income = rows[0]?.income ?? 0;
+  const peak = Math.max(1, ...rows.map((row) => row.expense));
+  const yOf = (value: number) => top + plotH - (Math.max(0, value) / peak) * plotH;
+  const xOf = (index: number) => index * col + col / 2;
+  const line = rows.map((row, index) => `${xOf(index)},${yOf(row.expense)}`).join(" ");
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  const highest = rows.reduce((best, row) => (row.expense > best.expense ? row : best), first);
+  const years = new Set(rows.map((row) => row.month.slice(0, 4)));
+  const showIncome = income > 0 && income <= peak;
+  return (
+    <>
+      <div className="legend">
+        <span><i className="chi" /> Chi</span>
+        <span><i className="line" /> Đường nối</span>
+        {showIncome && <span><i className="thu" /> Thu dự kiến</span>}
+      </div>
+      <div className="chart-scroll">
+        <svg
+          className="plan-chart"
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label={`Chi từng tháng từ ${monthLabel(first.month)} đến ${monthLabel(last.month)}. Cao nhất ${monthLabel(highest.month)} ${formatVnd(highest.expense)}.`}
+        >
+          <line className="axis" x1="0" y1={top + plotH} x2={width} y2={top + plotH} />
+          {rows.map((row, index) => {
+            const y = yOf(row.expense);
+            const barH = top + plotH - y;
+            return (
+              <g key={row.month}>
+                {barH > 0 && (
+                  <rect className={row.over ? "bar over" : row.heavy ? "bar hot" : "bar"} x={xOf(index) - 9} y={y} width="18" height={barH} rx="3">
+                    <title>{`${monthLabel(row.month)}: ${formatVnd(row.expense)}`}</title>
+                  </rect>
+                )}
+                <text className="amt" x={xOf(index)} y={top + plotH + 13} textAnchor="middle">{shortVnd(row.expense)}</text>
+                <text className="mo" x={xOf(index)} y={height - 4} textAnchor="middle">{planAxis(row.month, years.size > 1)}</text>
+              </g>
+            );
+          })}
+          {showIncome && <line className="income" x1="0" y1={yOf(income)} x2={width} y2={yOf(income)} />}
+          <polyline className="trend" points={line} />
+          {rows.map((row, index) => <circle key={`${row.month}-dot`} className="dot" cx={xOf(index)} cy={yOf(row.expense)} r="2.5" />)}
+        </svg>
+      </div>
+      <small className="hint">
+        Cột và đường là số chi từng tháng. Số dưới cột là số tiền. Vuốt ngang nếu xem nhiều tháng.
+        {showIncome ? " Nét đứt xanh là thu dự kiến." : ""}
+      </small>
+    </>
+  );
+}
+
+function planAxis(month: string, multiYear: boolean): string {
+  const [year, mon] = month.split("-");
+  const label = `T${Number(mon)}`;
+  return multiYear ? `${label}/${year.slice(2)}` : label;
+}
+
 function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onExport }: {
   data: AppData;
   month: string;
@@ -1653,6 +1722,7 @@ function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onEx
         <button type="button" className={horizon === 2 ? "on p" : ""} onClick={() => setHorizon(2)}>2 năm</button>
         <button type="button" className={horizon === 3 ? "on p" : ""} onClick={() => setHorizon(3)}>3 năm</button>
       </div>
+      <PlanTrend rows={flow} />
       <div>
         {flow.map((row) => (
           <div className={`row${row.over ? " over" : row.heavy ? " hot" : ""}`} key={row.month}>

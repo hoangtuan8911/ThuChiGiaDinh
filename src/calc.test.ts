@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { accountSnapshots, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, savingsInterest, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
-import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, parseRate, viewingMonth } from "./money";
+import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, parseRate, shortVnd, viewingMonth } from "./money";
 import { createPlanTable, deleteAccount, deletePlan, deletePlanTable, deleteTransaction, duplicatePlanTable, moveTransaction, openPlanTable, renameCategory, renamePlanTable, rollSavings, saveAccount, saveBudgets, savePlan, saveSplitIncome, saveTransaction, setPlanIncome, settleSavings } from "./mutate";
 import type { AppData, Transaction } from "./types";
 
@@ -49,6 +49,13 @@ describe("ô nhập số tiền", () => {
     expect(formatAmountTyping("1.5")).toBe("1,5");
     expect(formatAmountTyping("1.500")).toBe("1.500");
     expect(formatAmountTyping("1,5t")).toBe("1,5t");
+    expect(shortVnd(0)).toBe("0");
+    expect(shortVnd(200_000)).toBe("200k");
+    expect(shortVnd(2_000_000)).toBe("2tr");
+    expect(shortVnd(2_200_000)).toBe("2,2tr");
+    expect(shortVnd(1_250_000)).toBe("1,25tr");
+    expect(shortVnd(12_000_000)).toBe("12tr");
+    expect(shortVnd(1_500_000_000)).toBe("1,5tỷ");
   });
 
   it("xóa một số ở cuối không biến thành số lẻ", () => {

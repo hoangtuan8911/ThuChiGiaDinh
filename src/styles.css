@@ -529,6 +529,18 @@ pre {
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
 .legend i.thu, .chart-bars i.thu { background: var(--thu); }
 .legend i.chi, .chart-bars i.chi { background: var(--chi); }
+.legend i.line { width: 14px; height: 0; background: transparent; border-top: 2px solid var(--tx); border-radius: 0; vertical-align: 4px; }
+.plan-chart { display: block; }
+.plan-chart .axis { stroke: var(--bd); stroke-width: 1; }
+.plan-chart .bar { fill: var(--chi); opacity: 0.4; }
+.plan-chart .bar.hot { opacity: 0.72; }
+.plan-chart .bar.over { opacity: 1; }
+.plan-chart .trend { fill: none; stroke: var(--tx); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plan-chart .dot { fill: var(--card); stroke: var(--tx); stroke-width: 1.5; }
+.plan-chart .income { stroke: var(--thu); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.plan-chart text { font-family: inherit; }
+.plan-chart .amt { fill: var(--tx); font-size: 10px; font-weight: 700; }
+.plan-chart .mo { fill: var(--mu); font-size: 10px; }
 .chart-scroll { overflow-x: auto; margin: 0 -4px 8px; padding: 0 4px 4px; }
 .chart-plot { display: flex; gap: 4px; }
 .chart-col { flex: 1 0 44px; min-width: 44px; text-align: center; }

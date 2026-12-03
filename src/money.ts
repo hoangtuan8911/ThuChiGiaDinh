@@ -174,6 +174,22 @@ export function formatVnd(value: number): string {
   return `${sign}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}đ`;
 }
 
+/** Nhãn ngắn trên biểu đồ: 200k, 2,2tr, 1,5tỷ. */
+export function shortVnd(value: number): string {
+  const rounded = Math.round(value);
+  const sign = rounded < 0 ? "-" : "";
+  const abs = Math.abs(rounded);
+  if (abs >= 1_000_000_000) return `${sign}${shortUnit(abs / 1_000_000_000)}tỷ`;
+  if (abs >= 1_000_000) return `${sign}${shortUnit(abs / 1_000_000)}tr`;
+  if (abs >= 1_000) return `${sign}${shortUnit(abs / 1_000)}k`;
+  return `${sign}${abs}`;
+}
+
+function shortUnit(value: number): string {
+  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return value.toFixed(digits).replace(/\.0+$/, "").replace(/(\.\d)0$/, "$1").replace(".", ",");
+}
+
 export function formatDay(iso: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
