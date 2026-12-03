@@ -32,6 +32,7 @@ import {
 } from "./calc";
 import { freshData } from "./defaults";
 import fontUrl from "./fonts/Roboto-Regular.ttf?url";
+import { getLang, setLang, tr, trCloud, useLang } from "./i18n";
 import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, shortVnd, todayISO, viewingMonth } from "./money";
 import {
   ADJUST_CATEGORY,
@@ -127,6 +128,7 @@ const loaded = loadAppData();
 const opened = rollSavings(loaded.data, todayISO());
 
 export function App() {
+  useLang();
   const [data, setData] = useState<AppData>(opened);
   const dataRef = useRef(data);
   const [saveError, setSaveError] = useState<string | null>(loaded.error);
@@ -137,6 +139,7 @@ export function App() {
   const storageWarning = storageNotice({ ...storageEnv, hasEntries: data.transactions.length > 0 });
   const [dialogs, setDialogs] = useState<Dialog[]>([]);
   const [catsOpen, setCatsOpen] = useState(false);
+  const [showBook, setShowBook] = useState(false);
   const [weekOpen, setWeekOpen] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<number | null>(null);
   const [type, setType] = useState<TxType>("x");
@@ -643,7 +646,7 @@ export function App() {
       const { buildPdf } = await import("./pdf");
       const font = await loadFont();
       const count = Math.min(6, Math.max(1, Math.round(span) || 1));
-      const blob = await buildPdf(dataRef.current, month, font, { includeBalances, scope: picked, span: count, today: todayISO() });
+      const blob = await buildPdf(dataRef.current, month, font, { includeBalances, scope: picked, span: count, today: todayISO(), lang: getLang() });
       const range = count > 1 ? `${shiftMonth(month, 1 - count)}-${month}` : month;
       await sharePdf(blob, pdfName(picked, range));
     } catch {
@@ -664,6 +667,7 @@ export function App() {
         spanMax: request.kind === "months" ? request.span : undefined,
         dates: request.kind === "dates" ? { from: request.from, to: request.to } : undefined,
         today: todayISO(),
+        lang: getLang(),
       });
       const range = request.kind === "dates"
         ? `${request.from}-${request.to}`
@@ -727,7 +731,7 @@ export function App() {
   const parent = parents.find((item) => item.name === category);
   const subOptions = [...(parent?.subs ?? [])];
   if (sub && !subOptions.includes(sub)) subOptions.push(sub);
-  const accountLabel = type === "t" ? "Vào tài khoản" : type === "x" ? "Chi từ tài khoản" : "Từ tài khoản";
+  const accountLabel = type === "t" ? tr("Vào tài khoản", "Into account") : type === "x" ? tr("Chi từ tài khoản", "From account") : tr("Từ tài khoản", "From account");
   const sourceAccounts = data.accounts.filter((account) => account.kind !== "sv" || (editing !== null && account.id === accountId));
   const suggestions = recentAmounts(data.transactions, { scope, type, category, sub });
   const typedAmount = parseAmount(amount);
@@ -741,6 +745,13 @@ export function App() {
   const savingTarget = savingAccount?.kind === "sv";
   const savingRate = parseRate(rateText);
   const savingPreview = savingTarget && savingRate && typedAmount && typedAmount > 0 ? savingsInterest(typedAmount, savingRate, termMonths) : null;
+  const canSave = accountId !== "" && /^\d{4}-\d{2}-\d{2}$/.test(date) && (
+    splitting
+      ? (parseAmount(familyAmount) ?? 0) > 0 && (parseAmount(personalAmount) ?? 0) > 0
+      : (typedAmount ?? 0) > 0 && (type === "p"
+        ? toAccountId !== "" && toAccountId !== accountId && (!savingTarget || (Boolean(savingRate) && (interestMode !== "payout" || payoutId !== "")))
+        : category !== "")
+  );
   const cloudLine = cloudStatus({
     configured: cloudConfig() !== null,
     signedIn: cloudEmail !== null,
@@ -764,7 +775,7 @@ export function App() {
         <div className="top">
           <h1 onClick={onTitle}>💰 Thu Chi Gia Đình</h1>
           <div className="scope-bar">
-            <button type="button" className={scope === "family" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("family")}>Gia đình</button>
+            <button type="button" className={scope === "family" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("family")}>{tr("Gia đình", "Family")}</button>
             <button
               type="button"
               className={`scope-switch ${scope}`}
@@ -775,20 +786,22 @@ export function App() {
             >
               <i />
             </button>
-            <button type="button" className={scope === "personal" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("personal")}>Cá nhân</button>
+            <button type="button" className={scope === "personal" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("personal")}>{tr("Cá nhân", "Personal")}</button>
           </div>
-          <button type="button" className="menu-btn" aria-haspopup="dialog" onClick={() => push({ kind: "menu", side: "right" })}>☰ Menu</button>
+          <button type="button" className="menu-btn" aria-haspopup="dialog" onClick={() => push({ kind: "menu", side: "right" })}>☰ {tr("Menu", "Menu")}</button>
         </div>
         <input ref={fileRef} className="hidden" type="file" accept="application/json,.json" onChange={(event) => void onRestoreFile(event)} />
-        <button type="button" className={`cloud-line ${cloudLine.mode}`} onClick={onCloudLine}>
-          <CloudMark mode={cloudLine.mode} />
-          <span className="cloud-copy">
-            <strong>{cloudLine.title}</strong>
-            {cloudLine.detail && <small>{cloudLine.detail}</small>}
-          </span>
-        </button>
-        <div className="status" role="status">{saveError ? `⚠ ${saveError}` : `Đã lưu trên máy${data.lastBackup ? ` · sao lưu ${formatFullDay(data.lastBackup)}` : ""}`}</div>
-        <div className="build-time">Cập nhật lúc: {formatDateTime(BUILD_TIME)}</div>
+        <div className="status-row">
+          <button type="button" className={`cloud-line ${cloudLine.mode}`} onClick={onCloudLine}>
+            <CloudMark mode={cloudLine.mode} />
+            <span className="cloud-copy">
+              <strong>{trCloud(cloudLine.title)}</strong>
+              {cloudLine.detail && <small>{cloudLine.detail}</small>}
+            </span>
+          </button>
+          <div className="status" role="status">{saveError ? `⚠ ${saveError}` : `${tr("Đã lưu trên máy", "Saved on this phone")}${data.lastBackup ? ` · ${tr("sao lưu", "backup")} ${formatFullDay(data.lastBackup)}` : ""}`}</div>
+          <div className="build-time">{tr("Cập nhật lúc", "Updated")}: {formatDateTime(BUILD_TIME)}</div>
+        </div>
         <div className="mn">
           <button type="button" aria-label="Tháng trước" onClick={() => setMonth((value) => shiftMonth(value, -1))}>◀</button>
           <b>
@@ -832,11 +845,12 @@ export function App() {
           />
         </nav>
         <div className="c fm gap" id="fm" ref={formRef}>
-          <h3>{editing === null ? "Thêm giao dịch" : "Sửa giao dịch"}</h3>
+          <div className="fm-fields">
+          <h3>{editing === null ? tr("Thêm giao dịch", "Add an entry") : tr("Sửa giao dịch", "Edit entry")}</h3>
           <div className="seg three">
-            <button type="button" className={type === "t" ? "on t" : "t"} onClick={() => chooseType("t")}>Thu</button>
-            <button type="button" className={type === "x" ? "on x" : "x"} onClick={() => chooseType("x")}>Chi</button>
-            <button type="button" className={type === "p" ? "on p" : "p"} onClick={() => chooseType("p")}>Chuyển</button>
+            <button type="button" className={type === "t" ? "on t" : "t"} onClick={() => chooseType("t")}>{tr("Thu", "Income")}</button>
+            <button type="button" className={type === "x" ? "on x" : "x"} onClick={() => chooseType("x")}>{tr("Chi", "Expense")}</button>
+            <button type="button" className={type === "p" ? "on p" : "p"} onClick={() => chooseType("p")}>{tr("Chuyển", "Transfer")}</button>
           </div>
           {type === "t" && editing === null && (
             <button type="button" className={split ? "split-toggle on" : "split-toggle"} onClick={toggleSplit}>
@@ -847,7 +861,7 @@ export function App() {
           {type !== "p" && !splitting && (
             <div className="g2">
               <div>
-                <label>Danh mục</label>
+                <label>{tr("Danh mục", "Category")}</label>
                 <select value={category} onChange={(event) => {
                   const value = event.target.value;
                   if (value !== "__new__") {
@@ -878,7 +892,7 @@ export function App() {
                 </select>
               </div>
               <div>
-                <label>Danh mục con</label>
+                <label>{tr("Danh mục con", "Subcategory")}</label>
                 <select value={sub} onChange={(event) => {
                   const value = event.target.value;
                   if (value !== "__new__") {
@@ -920,7 +934,7 @@ export function App() {
             </div>
             {type === "p" ? (
               <div>
-                <label>Đến tài khoản</label>
+                <label>{tr("Đến tài khoản", "To account")}</label>
                 <select value={toAccountId} onChange={(event) => setToAccountId(event.target.value)}>
                   <option value="">— Chọn tài khoản —</option>
                   {data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
@@ -928,7 +942,7 @@ export function App() {
               </div>
             ) : (
               <div>
-                <label>Ngày</label>
+                <label>{tr("Ngày", "Date")}</label>
                 <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
               </div>
             )}
@@ -938,7 +952,7 @@ export function App() {
           )}
           {type === "p" && (
             <>
-              <label>Ngày</label>
+              <label>{tr("Ngày", "Date")}</label>
               <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
             </>
           )}
@@ -975,7 +989,7 @@ export function App() {
               )}
             </>
           )}
-          <label>Ghi chú</label>
+          <label>{tr("Ghi chú", "Note")}</label>
           <input value={note} onChange={(event) => setNote(event.target.value)} />
           {type === "x" && (
             <>
@@ -1034,7 +1048,7 @@ export function App() {
             </>
           ) : (
             <>
-              <label htmlFor="amount">Số tiền</label>
+              <label htmlFor="amount">{tr("Số tiền", "Amount")}</label>
               {suggestions.length > 0 && (
                 <div className="amt-picks" aria-label="Số đã nhập">
                   {suggestions.map((value) => (
@@ -1052,8 +1066,10 @@ export function App() {
               <MoneyField id="amount" value={amount} onChange={setAmount} />
             </>
           )}
+          </div>
+          <div className="fm-dock">
           <div className="btns">
-            <button type="button" className="b2" onClick={() => blank(rememberedType, dataRef.current)}>{editing === null ? "Làm mới" : "Hủy sửa"}</button>
+            <button type="button" className="b2" onClick={() => blank(rememberedType, dataRef.current)}>{editing === null ? tr("Làm mới", "Clear") : tr("Hủy sửa", "Cancel")}</button>
             {editing !== null && (
               <button type="button" className="b3" onClick={() => {
                 const id = editing;
@@ -1072,10 +1088,14 @@ export function App() {
                 });
               }}>Xóa</button>
             )}
-            <button type="button" className="b1" onClick={onSave}>Lưu</button>
+            <button type="button" className="b1" onClick={onSave} disabled={!canSave}>{tr("Lưu", "Save")}</button>
+          </div>
+          <button type="button" className="book-open" onClick={() => setShowBook((open) => !open)}>
+            {showBook ? tr("Ẩn chi tiết tháng này", "Hide this month") : tr("Xem chi tiết tháng này", "Show this month")}
+          </button>
           </div>
         </div>
-        <div className="desk-feed">
+        <div className={showBook ? "desk-feed on" : "desk-feed"}>
         <Fold
           label="Chi tiết theo mục"
           income={totals.income}
@@ -1831,46 +1851,66 @@ function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset, docked = fal
   onReset: () => void;
   docked?: boolean;
 }) {
+  useLang();
+  const [group, setGroup] = useState<string | null>(null);
+  function toggle(id: string) {
+    setGroup((current) => current === id ? null : id);
+  }
   return (
     <>
       {!docked && (
         <div className="drawer-head">
-          <h3>Menu</h3>
-          <button type="button" className="drawer-x" aria-label="Đóng menu" onClick={onClose}>✕</button>
+          <h3>{tr("Menu", "Menu")}</h3>
+          <button type="button" className="drawer-x" aria-label={tr("Đóng menu", "Close menu")} onClick={onClose}>✕</button>
         </div>
       )}
-      <p className="menu-label">Số liệu</p>
-      <div className="menu-list">
-        <button type="button" onClick={() => onPick({ kind: "totals" })}><span aria-hidden="true">💵</span> Tổng thu chi</button>
-        <button type="button" onClick={() => onPick({ kind: "find" })}><span aria-hidden="true">🔍</span> Tìm khoản đã chi</button>
-        <button type="button" onClick={() => onPick({ kind: "balances" })}><span aria-hidden="true">💳</span> Số dư tài khoản</button>
-      </div>
-      <p className="menu-label">Sổ</p>
-      <div className="menu-list">
-        <button type="button" onClick={() => onPick({ kind: "accounts" })}><span aria-hidden="true">🏦</span> Tài khoản</button>
-        <button type="button" onClick={() => onPick({ kind: "cats", flow: "expense" })}><span aria-hidden="true">⚙</span> Danh mục</button>
-        <button type="button" onClick={() => onPick({ kind: "budgets" })}><span aria-hidden="true">🎯</span> Ngân sách</button>
-      </div>
-      <p className="menu-label">Báo cáo</p>
-      <div className="menu-list">
-        <button type="button" onClick={() => onPick({ kind: "report" })}><span aria-hidden="true">📊</span> Báo cáo</button>
-        <button type="button" onClick={() => onPick({ kind: "pdf" })}><span aria-hidden="true">📄</span> Xuất PDF</button>
-      </div>
-      <p className="menu-label">Dự tính</p>
-      <div className="menu-list">
-        <button type="button" onClick={() => onPick({ kind: "plans" })}><span aria-hidden="true">📅</span> Khoản sẽ chi</button>
-      </div>
-      <p className="menu-label">Dữ liệu</p>
-      <div className="menu-list">
-        <button type="button" onClick={onBackup}><span aria-hidden="true">💾</span> Sao lưu</button>
-        <button type="button" onClick={onRestore}><span aria-hidden="true">📥</span> Khôi phục</button>
-        <button type="button" onClick={() => onPick({ kind: "cloud" })}><span aria-hidden="true">☁</span> Mây</button>
-        <button type="button" className="danger" onClick={onReset}><span aria-hidden="true">🗑</span> Xóa toàn bộ dữ liệu</button>
-      </div>
+      <button type="button" className={group === "figures" ? "menu-label on" : "menu-label"} onClick={() => toggle("figures")}>{tr("Số liệu", "Figures")}</button>
+      {group === "figures" && (
+        <div className="menu-list">
+          <button type="button" onClick={() => onPick({ kind: "totals" })}><span aria-hidden="true">💵</span> {tr("Tổng thu chi", "Income and expense")}</button>
+          <button type="button" onClick={() => onPick({ kind: "find" })}><span aria-hidden="true">🔍</span> {tr("Tìm khoản đã chi", "Find an expense")}</button>
+          <button type="button" onClick={() => onPick({ kind: "balances" })}><span aria-hidden="true">💳</span> {tr("Số dư tài khoản", "Balances")}</button>
+        </div>
+      )}
+      <button type="button" className={group === "book" ? "menu-label on" : "menu-label"} onClick={() => toggle("book")}>{tr("Sổ", "Ledger")}</button>
+      {group === "book" && (
+        <div className="menu-list">
+          <button type="button" onClick={() => onPick({ kind: "accounts" })}><span aria-hidden="true">🏦</span> {tr("Tài khoản", "Accounts")}</button>
+          <button type="button" onClick={() => onPick({ kind: "cats", flow: "expense" })}><span aria-hidden="true">⚙</span> {tr("Danh mục", "Categories")}</button>
+          <button type="button" onClick={() => onPick({ kind: "budgets" })}><span aria-hidden="true">🎯</span> {tr("Ngân sách", "Budgets")}</button>
+        </div>
+      )}
+      <button type="button" className={group === "report" ? "menu-label on" : "menu-label"} onClick={() => toggle("report")}>{tr("Báo cáo", "Reports")}</button>
+      {group === "report" && (
+        <div className="menu-list">
+          <button type="button" onClick={() => onPick({ kind: "report" })}><span aria-hidden="true">📊</span> {tr("Báo cáo", "Report")}</button>
+          <button type="button" onClick={() => onPick({ kind: "pdf" })}><span aria-hidden="true">📄</span> {tr("Xuất PDF", "Export PDF")}</button>
+        </div>
+      )}
+      <button type="button" className={group === "plan" ? "menu-label on" : "menu-label"} onClick={() => toggle("plan")}>{tr("Dự tính", "Planning")}</button>
+      {group === "plan" && (
+        <div className="menu-list">
+          <button type="button" onClick={() => onPick({ kind: "plans" })}><span aria-hidden="true">📅</span> {tr("Khoản sẽ chi", "Planned spending")}</button>
+        </div>
+      )}
+      <button type="button" className={group === "data" ? "menu-label on" : "menu-label"} onClick={() => toggle("data")}>{tr("Dữ liệu", "Data")}</button>
+      {group === "data" && (
+        <div className="menu-list">
+          <button type="button" onClick={onBackup}><span aria-hidden="true">💾</span> {tr("Sao lưu", "Back up")}</button>
+          <button type="button" onClick={onRestore}><span aria-hidden="true">📥</span> {tr("Khôi phục", "Restore")}</button>
+          <button type="button" onClick={() => onPick({ kind: "cloud" })}><span aria-hidden="true">☁</span> {tr("Mây", "Cloud")}</button>
+          <button type="button" className="danger" onClick={onReset}><span aria-hidden="true">🗑</span> {tr("Xóa toàn bộ dữ liệu", "Delete all data")}</button>
+        </div>
+      )}
       <div className="menu-list tail">
-        <button type="button" onClick={() => onPick({ kind: "help" })}><span aria-hidden="true">❓</span> Hướng dẫn</button>
+        <button type="button" onClick={() => onPick({ kind: "help" })}><span aria-hidden="true">❓</span> {tr("Hướng dẫn", "Guide")}</button>
       </div>
-      {!docked && <div className="btns"><button type="button" className="b2" onClick={onClose}>Đóng</button></div>}
+      <p className="menu-label quiet">{tr("Ngôn ngữ", "Language")}</p>
+      <div className="seg lang">
+        <button type="button" className={getLang() === "vi" ? "on p" : ""} onClick={() => setLang("vi")}>Vi</button>
+        <button type="button" className={getLang() === "en" ? "on p" : ""} onClick={() => setLang("en")}>En</button>
+      </div>
+      {!docked && <div className="btns"><button type="button" className="b2" onClick={onClose}>{tr("Đóng", "Close")}</button></div>}
     </>
   );
 }

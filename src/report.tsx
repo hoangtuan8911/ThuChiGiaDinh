@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { daySeries, monthSeries, monthSpan, repeatLabel, spanReport, upcomingRepurchases, type MonthPoint } from "./calc";
-import { formatDay, formatFullDay, formatVnd, monthBounds, monthLabel, monthRangeLabel, shiftMonth } from "./money";
+import { daySeries, isScheduledExpense, monthSeries, monthSpan, repeatLabel, spanReport, upcomingRepurchases, type MonthPoint } from "./calc";
+import { useLang } from "./i18n";
+import { dateInLedgerMonth, formatDay, formatFullDay, formatVnd, monthBounds, monthLabel, monthRangeLabel, shiftMonth } from "./money";
 import { REPORT_SCOPE_LABEL, SCOPE_LABEL, type LedgerScope, type ReportScope, type Transaction } from "./types";
 
 export type ReportExport =
@@ -18,7 +19,10 @@ const PRESETS: { id: Preset; label: string }[] = [
   { id: "year", label: "Cả năm" },
 ];
 
+const PIE_COLORS = ["#1f6feb", "#0f766e", "#d97706", "#7c3aed", "#dc2626", "#64748b"];
+
 export function ReportSheet({ transactions, endMonth, today, initialScope, onClose, onExport }: { transactions: Transaction[]; endMonth: string; today: string; initialScope: LedgerScope; onClose: () => void; onExport: (request: ReportExport) => void }) {
+  const lang = useLang();
   const [mode, setMode] = useState<Mode>("month");
   const [scope, setScope] = useState<ReportScope>(initialScope);
   const [dayMonth, setDayMonth] = useState(endMonth);
@@ -48,7 +52,7 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
 
   return (
     <>
-      <h3>📊 Báo cáo</h3>
+      <h3>📊 {lang === "en" ? "Report" : "Báo cáo"}</h3>
       <div className="seg three">
         <button type="button" className={scope === "family" ? "on p" : ""} onClick={() => setScope("family")}>{REPORT_SCOPE_LABEL.family}</button>
         <button type="button" className={scope === "personal" ? "on p" : ""} onClick={() => setScope("personal")}>{REPORT_SCOPE_LABEL.personal}</button>
@@ -88,6 +92,7 @@ function openingDates(month: string): { from: string; to: string } {
 }
 
 function MonthDays({ transactions, month, today, scope, onMonth }: { transactions: Transaction[]; month: string; today: string; scope: ReportScope; onMonth: (month: string) => void }) {
+  const lang = useLang();
   const points = daySeries(transactions, month, scope, today);
   const active = points.filter((point) => point.income > 0 || point.expense > 0);
   const income = points.reduce((sum, point) => sum + point.income, 0);
@@ -116,7 +121,8 @@ function MonthDays({ transactions, month, today, scope, onMonth }: { transaction
               narrow: true,
             }))}
           />
-          <Totals income={income} expense={expense} averageLabel="Chi trung bình / ngày" periods={points.length} />
+          <PieChart slices={monthExpenseSlices(transactions, month, today)} />
+          <Totals income={income} expense={expense} averageLabel={lang === "en" ? "Average expense / day" : "Chi trung bình / ngày"} periods={points.length} />
           {(topExpense || topIncome) && (
             <div className="compare">
               {topExpense && <p>Chi nhiều nhất: {formatFullDay(topExpense.date)} · {formatVnd(topExpense.expense)}</p>}
@@ -204,6 +210,7 @@ function MonthRange({ transactions, endMonth, from, to, scope, today, onFrom, on
 }
 
 function DateSpan({ report, today, from, to, onFrom, onTo }: { report: ReturnType<typeof spanReport>; today: string; from: string; to: string; onFrom: (value: string) => void; onTo: (value: string) => void }) {
+  const lang = useLang();
   return (
     <>
       <div className="g2">
@@ -233,7 +240,8 @@ function DateSpan({ report, today, from, to, onFrom, onTo }: { report: ReturnTyp
             }))}
           />
           <Totals income={report.income} expense={report.expense} averageLabel="Chi trung bình / ngày" periods={report.dayCount} />
-          <h4>Chi theo danh mục</h4>
+          <PieChart slices={report.categories.map((row) => ({ name: row.name, total: row.total }))} />
+          <h4>{lang === "en" ? "Spending by category" : "Chi theo danh mục"}</h4>
           {report.categories.length === 0 ? (
             <div className="empty">Chưa có khoản chi trong khoảng này.</div>
           ) : (
@@ -300,15 +308,29 @@ function BuyAgain({ transactions, today, showScope }: { transactions: Transactio
 }
 
 function ColumnChart({ items, width }: { items: { key: string; label: string; income: number; expense: number; current: boolean; narrow: boolean }[]; width: number }) {
+  const lang = useLang();
   const peak = Math.max(1, ...items.map((item) => Math.max(item.income, item.expense)));
+  const plotW = items.length * width;
+  const line = items.map((item, index) => {
+    const x = index * width + width / 2;
+    const y = 150 - (item.expense / peak) * 150;
+    return `${x},${y}`;
+  }).join(" ");
   return (
     <>
       <div className="legend">
-        <span><i className="thu" /> Thu</span>
-        <span><i className="chi" /> Chi</span>
+        <span><i className="thu" /> {lang === "en" ? "Income" : "Thu"}</span>
+        <span><i className="chi" /> {lang === "en" ? "Expense" : "Chi"}</span>
+        <span><i className="line trend" /> {lang === "en" ? "Expense trend" : "Đường chi"}</span>
       </div>
       <div className="chart-scroll">
-        <div className="chart-plot" style={{ minWidth: items.length * width }}>
+        <div className="chart-plot" style={{ minWidth: plotW }}>
+          <svg className="chart-line" width={plotW} height="150" viewBox={`0 0 ${plotW} 150`} aria-hidden="true">
+            <polyline points={line} />
+            {items.map((item, index) => (
+              <circle key={item.key} cx={index * width + width / 2} cy={150 - (item.expense / peak) * 150} r="2.5" />
+            ))}
+          </svg>
           {items.map((item) => (
             <div key={item.key} className={item.current ? "chart-col now" : "chart-col"} style={{ flexBasis: width, minWidth: width }}>
               <div className="chart-bars" aria-hidden="true">
@@ -321,6 +343,62 @@ function ColumnChart({ items, width }: { items: { key: string; label: string; in
         </div>
       </div>
     </>
+  );
+}
+
+function monthExpenseSlices(transactions: Transaction[], month: string, today: string): { name: string; total: number }[] {
+  const totals = new Map<string, number>();
+  for (const tx of transactions) {
+    if (tx.type !== "x" || isScheduledExpense(tx, today) || !dateInLedgerMonth(tx.date, month, "x")) continue;
+    totals.set(tx.category, (totals.get(tx.category) ?? 0) + tx.amount);
+  }
+  return [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "vi")).map(([name, total]) => ({ name, total }));
+}
+
+function PieChart({ slices }: { slices: { name: string; total: number }[] }) {
+  const lang = useLang();
+  const head = slices.slice(0, 5);
+  const rest = slices.slice(5).reduce((sum, row) => sum + row.total, 0);
+  const parts = rest > 0 ? [...head, { name: lang === "en" ? "Other" : "Khác", total: rest }] : head;
+  const sum = parts.reduce((total, part) => total + part.total, 0);
+  if (sum <= 0) return null;
+  const radius = 16;
+  const circ = 2 * Math.PI * radius;
+  let cursor = 0;
+  return (
+    <div className="pie">
+      <svg viewBox="0 0 42 42" width="128" height="128" role="img" aria-label={lang === "en" ? "Expense mix" : "Cơ cấu chi"}>
+        {parts.map((part, index) => {
+          const dash = (part.total / sum) * circ;
+          const ring = (
+            <circle
+              key={part.name}
+              cx="21"
+              cy="21"
+              r={radius}
+              fill="none"
+              stroke={PIE_COLORS[index % PIE_COLORS.length]}
+              strokeWidth="8"
+              strokeDasharray={`${dash} ${circ - dash}`}
+              strokeDashoffset={-cursor}
+              transform="rotate(-90 21 21)"
+            />
+          );
+          cursor += dash;
+          return ring;
+        })}
+      </svg>
+      <div className="pie-legend">
+        <b>{lang === "en" ? "Expense mix" : "Cơ cấu chi"}</b>
+        {parts.map((part, index) => (
+          <span key={part.name}>
+            <i style={{ background: PIE_COLORS[index % PIE_COLORS.length] }} />
+            <span>{part.name}</span>
+            <b>{formatVnd(part.total)}</b>
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 

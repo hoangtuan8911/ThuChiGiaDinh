@@ -81,6 +81,7 @@ export interface PdfOptions {
   dates?: { from: string; to: string };
   /** Chi sau ngày này chưa tính vào tổng và số dư. */
   today?: string;
+  lang?: "vi" | "en";
 }
 
 const DETAIL_MAX = 6;
@@ -184,6 +185,8 @@ function accountLines(data: AppData, today?: string): MonthReport["accounts"] {
 }
 
 export async function buildPdf(data: AppData, month: string, fontBase64: string, options: PdfOptions = { includeBalances: false }): Promise<Blob> {
+  const en = options.lang === "en";
+  const tx = (vi: string, english: string) => en ? english : vi;
   const scope = options.scope ?? "family";
   const dated = Boolean(options.dates);
   const report = options.dates
@@ -263,17 +266,23 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     doc.setFillColor(...GREEN);
     doc.rect(margin + 5, top + 4.2, 2.4, 2.4, "F");
     doc.setTextColor(...INK);
-    doc.text("Thu", margin + 9, top + 6.3);
+    doc.text(tx("Thu", "In"), margin + 9, top + 6.3);
     doc.setFillColor(...RED);
     doc.rect(margin + 22, top + 4.2, 2.4, 2.4, "F");
-    doc.text("Chi", margin + 26, top + 6.3);
+    doc.text(tx("Chi", "Out"), margin + 26, top + 6.3);
     doc.setDrawColor(71, 85, 105);
     doc.setLineWidth(0.45);
     doc.setLineDashPattern([1.1, 0.8], 0);
     doc.line(margin + 40, top + 5.4, margin + 48, top + 5.4);
     doc.setLineDashPattern([], 0);
     doc.setTextColor(...INK);
-    doc.text("Chi TB", margin + 50, top + 6.3);
+    doc.text(tx("Chi TB", "Avg"), margin + 50, top + 6.3);
+    doc.setDrawColor(15, 118, 110);
+    doc.setLineDashPattern([], 0);
+    doc.setLineWidth(0.7);
+    doc.line(margin + 68, top + 5.4, margin + 76, top + 5.4);
+    doc.setTextColor(...INK);
+    doc.text(tx("Đường chi", "Trend"), margin + 78, top + 6.3);
 
     const plotLeft = margin + 16;
     const plotRight = margin + contentWidth - 4;
@@ -313,6 +322,15 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
         paintBar(center - barW - 0.35, barW, point.income, GREEN);
         paintBar(center + 0.35, barW, point.expense, RED);
       });
+      doc.setDrawColor(15, 118, 110);
+      doc.setLineWidth(0.7);
+      points.forEach((point, index) => {
+        if (index === 0) return;
+        const previous = points[index - 1];
+        const x0 = plotLeft + slot * (index - 1) + slot / 2;
+        const x1 = plotLeft + slot * index + slot / 2;
+        doc.line(x0, yAt(previous.expense), x1, yAt(point.expense));
+      });
       const average = points.reduce((sum, point) => sum + point.expense, 0) / points.length;
       if (average > 0) {
         const gy = yAt(average);
@@ -336,7 +354,7 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     });
     useFont(7.5);
     doc.setTextColor(...MUTED);
-    doc.text("12 tháng, đến tháng này. Nét đứt là chi trung bình.", margin + 4, top + boxH - 3.2);
+    doc.text(tx("12 tháng, đến tháng này. Nét đứt là chi trung bình. Nét xanh là đường chi.", "12 months through this one. Dashed line is the average. Teal line is the expense trend."), margin + 4, top + boxH - 3.2);
 
     function paintBar(x: number, width: number, value: number, color: readonly [number, number, number]) {
       if (value <= 0) return;
@@ -346,6 +364,59 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     }
 
     y = top + boxH + 3;
+  };
+
+  const paintPie = (rows: { name: string; total: number }[]) => {
+    const colors: ReadonlyArray<readonly [number, number, number]> = [
+      [31, 111, 235],
+      [15, 118, 110],
+      [217, 119, 6],
+      [124, 58, 237],
+      [220, 38, 38],
+      [100, 116, 139],
+    ];
+    const head = rows.slice(0, 5);
+    const rest = rows.slice(5).reduce((sum, row) => sum + row.total, 0);
+    const parts = rest > 0 ? [...head, { name: tx("Khác", "Other"), total: rest }] : head;
+    const sum = parts.reduce((total, part) => total + part.total, 0) || 1;
+    const boxH = 52;
+    ensure(boxH + 2);
+    const top = y;
+    const cx = margin + 26;
+    const cy = top + 26;
+    const radius = 18;
+    let angle = -90;
+    parts.forEach((part, index) => {
+      const sweep = (part.total / sum) * 360;
+      const color = colors[index % colors.length];
+      const steps = Math.max(1, Math.ceil(sweep / 8));
+      for (let step = 0; step < steps; step += 1) {
+        const a0 = (angle + (sweep * step) / steps) * Math.PI / 180;
+        const a1 = (angle + (sweep * (step + 1)) / steps) * Math.PI / 180;
+        doc.setFillColor(color[0], color[1], color[2]);
+        doc.triangle(
+          cx,
+          cy,
+          cx + radius * Math.cos(a0),
+          cy + radius * Math.sin(a0),
+          cx + radius * Math.cos(a1),
+          cy + radius * Math.sin(a1),
+          "F",
+        );
+      }
+      angle += sweep;
+    });
+    let rowY = top + 8;
+    parts.forEach((part, index) => {
+      const color = colors[index % colors.length];
+      doc.setFillColor(color[0], color[1], color[2]);
+      doc.rect(margin + 52, rowY - 2.4, 3.2, 3.2, "F");
+      useFont(8);
+      doc.setTextColor(...INK);
+      doc.text(clip(`${part.name}  ${formatVnd(part.total)}  ${Math.round((part.total / sum) * 100)}%`, contentWidth - 58), margin + 58, rowY);
+      rowY += 7;
+    });
+    return top + boxH;
   };
 
   doc.setFillColor(...NAVY);
@@ -402,7 +473,7 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     }
   }
 
-  section("1. Tổng hợp thu chi");
+  section(tx("1. Tổng hợp thu chi", "1. Income and expense"));
   if (report.span > 1) {
     ensure(6);
     useFont(9);
@@ -412,9 +483,9 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
   }
   const boxWidth = (contentWidth - 6) / 3;
   const cards: { label: string; value: string; rgb: readonly [number, number, number] }[] = [
-    { label: "Tổng thu", value: formatVnd(report.income), rgb: GREEN },
-    { label: "Tổng chi", value: formatVnd(report.expense), rgb: RED },
-    { label: "Còn lại", value: formatVnd(report.left), rgb: report.left < 0 ? RED : GREEN },
+    { label: tx("Tổng thu", "Income"), value: formatVnd(report.income), rgb: GREEN },
+    { label: tx("Tổng chi", "Expense"), value: formatVnd(report.expense), rgb: RED },
+    { label: tx("Còn lại", "Left"), value: formatVnd(report.left), rgb: report.left < 0 ? RED : GREEN },
   ];
   ensure(24);
   cards.forEach((card, index) => {
@@ -432,7 +503,7 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
   useFont(9);
   const ratioColor = report.ratioBad ? RED : MUTED;
   doc.setTextColor(ratioColor[0], ratioColor[1], ratioColor[2]);
-  doc.text(`Chi / Thu  ${report.ratioText}`, margin, y);
+  doc.text(`${tx("Chi / Thu", "Expense / income")}  ${report.ratioText}`, margin, y);
   y += 6;
 
   if (!dated) paintTrend(report.trend);
@@ -449,8 +520,9 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
   ensure(8);
   useFont(10);
   doc.setTextColor(...NAVY);
-  doc.text("Chi theo danh mục", margin, y + 4);
+  doc.text(tx("Chi theo danh mục", "Spending by category"), margin, y + 4);
   y += 6;
+  if (report.categories.length > 0) y = paintPie(report.categories);
   if (report.categories.length === 0) {
     ensure(8);
     useFont(9);
@@ -462,8 +534,8 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     doc.setFillColor(244, 247, 251);
     doc.rect(margin, y, contentWidth, 6.5, "F");
     doc.setTextColor(...MUTED);
-    doc.text("Danh mục", margin + 2, y + 4.4);
-    doc.text("Số tiền", margin + contentWidth - 2, y + 4.4, { align: "right" });
+    doc.text(tx("Danh mục", "Category"), margin + 2, y + 4.4);
+    doc.text(tx("Số tiền", "Amount"), margin + contentWidth - 2, y + 4.4, { align: "right" });
     y += 6.5;
     for (const row of report.categories) {
       ensure(10);
