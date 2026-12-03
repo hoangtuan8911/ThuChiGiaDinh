@@ -194,8 +194,10 @@ export function monthLabel(month: string): string {
   return `Tháng ${Number(mon)}/${year}`;
 }
 
-/** Sổ Gia đình: lương về ngày 25, nên tháng là từ ngày 25 tháng trước đến ngày 24. */
-export const FAMILY_MONTH_DAY = 25;
+/** Cả hai sổ: tháng là từ ngày 25 tháng trước đến ngày 24. */
+export const LEDGER_MONTH_DAY = 25;
+/** Lương về sớm 1 hoặc 2 ngày (ngày 23, 24) vẫn thuộc tháng bắt đầu ngày 25. */
+export const EARLY_INCOME_DAYS = 2;
 
 export function isMonthKey(value: string): boolean {
   if (!/^\d{4}-\d{2}$/.test(value)) return false;
@@ -203,41 +205,45 @@ export function isMonthKey(value: string): boolean {
   return month >= 1 && month <= 12;
 }
 
-/** Khoảng ngày của một tháng. Cá nhân là ngày 1 đến hết tháng. */
-export function monthBounds(month: string, scope: "family" | "personal"): { start: string; end: string } | null {
+/** Chi và chuyển khoản: ngày 25 tháng trước đến ngày 24. */
+export function monthBounds(month: string): { start: string; end: string } | null {
   if (!isMonthKey(month)) return null;
-  if (scope === "personal") {
-    const [year, mon] = month.split("-").map(Number);
-    const last = new Date(year, mon, 0).getDate();
-    return { start: `${month}-01`, end: `${month}-${String(last).padStart(2, "0")}` };
-  }
   return { start: `${shiftMonth(month, -1)}-25`, end: `${month}-24` };
 }
 
-/** Tháng mà một ngày thuộc về. Ngày 25 trở đi của sổ Gia đình thuộc tháng sau. */
-export function ledgerMonthOf(date: string, scope: "family" | "personal"): string {
-  if (!isIsoDate(date) || scope === "personal") return date.slice(0, 7);
-  const day = Number(date.slice(8, 10));
-  const month = date.slice(0, 7);
-  return day >= FAMILY_MONTH_DAY ? shiftMonth(month, 1) : month;
+/** Thu: sớm hơn 2 ngày, đến hết ngày 22, để không trùng tháng sau. */
+export function incomeBounds(month: string): { start: string; end: string } | null {
+  if (!isMonthKey(month)) return null;
+  const early = LEDGER_MONTH_DAY - EARLY_INCOME_DAYS;
+  const last = LEDGER_MONTH_DAY - EARLY_INCOME_DAYS - 1;
+  return { start: `${shiftMonth(month, -1)}-${String(early).padStart(2, "0")}`, end: `${month}-${String(last).padStart(2, "0")}` };
 }
 
-export function dateInLedgerMonth(date: string, month: string, scope: "family" | "personal"): boolean {
-  const bounds = monthBounds(month, scope);
+/** Tháng của một ngày. Thu từ ngày 23 đã sang tháng sau. Chi và chuyển khoản từ ngày 25. */
+export function ledgerMonthOf(date: string, type: "t" | "x" | "p" = "x"): string {
+  if (!isIsoDate(date)) return date.slice(0, 7);
+  const day = Number(date.slice(8, 10));
+  const month = date.slice(0, 7);
+  const cutoff = type === "t" ? LEDGER_MONTH_DAY - EARLY_INCOME_DAYS : LEDGER_MONTH_DAY;
+  return day >= cutoff ? shiftMonth(month, 1) : month;
+}
+
+export function dateInLedgerMonth(date: string, month: string, type: "t" | "x" | "p" = "x"): boolean {
+  const bounds = type === "t" ? incomeBounds(month) : monthBounds(month);
   if (!bounds || !isIsoDate(date)) return false;
   return date >= bounds.start && date <= bounds.end;
 }
 
-/** `25/11 – 24/12`. Chỉ sổ Gia đình. */
+/** `25/11 – 24/12`. */
 export function monthRangeLabel(month: string): string {
-  const bounds = monthBounds(month, "family");
+  const bounds = monthBounds(month);
   if (!bounds) return "";
   return `${formatDay(bounds.start)} – ${formatDay(bounds.end)}`;
 }
 
-/** Tháng đang xem khi mở app. Từ ngày 25, sổ Gia đình đã sang tháng sau. */
-export function viewingMonth(now = new Date(), scope: "family" | "personal" = "family"): string {
-  return ledgerMonthOf(todayISO(now), scope);
+/** Tháng đang xem khi mở app. Từ ngày 25 thì đã sang tháng sau, cả hai sổ. */
+export function viewingMonth(now = new Date()): string {
+  return ledgerMonthOf(todayISO(now));
 }
 
 /** ISO datetime → "dd/mm/yyyy HH:mm" theo giờ máy đang xem. */

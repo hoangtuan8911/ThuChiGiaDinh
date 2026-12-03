@@ -359,17 +359,13 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
   doc.text(`Ngày xuất ${formatFullDay(todayISO())}`, pageWidth - margin, 21, { align: "right" });
   y = 38;
 
-  const picked = options.scope ?? "family";
-  if (!dated && picked !== "personal") {
+  if (!dated) {
     ensure(6);
     useFont(9);
     doc.setTextColor(...MUTED);
-    const familyRange = monthRangeLabel(month);
-    const note = picked === "all"
-      ? `Gia đình ${familyRange}. Cá nhân tính từ ngày 1 đến hết tháng.`
-      : report.span > 1
-        ? "Sổ Gia đình: mỗi tháng từ ngày 25 tháng trước đến ngày 24."
-        : `Tháng này ${familyRange}. Lương về ngày 25.`;
+    const note = report.span > 1
+      ? "Mỗi tháng từ ngày 25 tháng trước đến ngày 24. Lương về ngày 23 hoặc 24 vẫn tính vào tháng đó."
+      : `Tháng này ${monthRangeLabel(month)}. Lương về ngày 23 hoặc 24 vẫn tính vào tháng này.`;
     doc.text(note, margin, y);
     y += 6;
   }
@@ -686,10 +682,10 @@ function daysFrom(data: AppData, transactions: Transaction[]): ReportDay[] {
   });
 }
 
-function daysIn(data: AppData, transactions: Transaction[], month: string, scope: ReportScope): ReportDay[] {
+function daysIn(data: AppData, transactions: Transaction[], month: string, _scope: ReportScope): ReportDay[] {
   const days = new Map<string, Transaction[]>();
   for (const tx of transactions) {
-    if (!dateInLedgerMonth(tx.date, month, scope === "all" ? tx.scope : scope)) continue;
+    if (!dateInLedgerMonth(tx.date, month, tx.type)) continue;
     const list = days.get(tx.date) ?? [];
     list.push(tx);
     days.set(tx.date, list);

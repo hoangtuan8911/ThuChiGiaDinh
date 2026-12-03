@@ -25,7 +25,7 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
   const initial = rangeFor("6", endMonth);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
-  const opening = openingDates(endMonth, initialScope);
+  const opening = openingDates(endMonth);
   const [dateFrom, setDateFrom] = useState(opening.from);
   const [dateTo, setDateTo] = useState(opening.to);
   const scoped = scope === "all" ? transactions : transactions.filter((tx) => tx.scope === scope);
@@ -63,9 +63,7 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
         {scope === "all" ? "Đang xem tổng cả hai sổ." : `Đang xem sổ ${REPORT_SCOPE_LABEL[scope].toLowerCase()}.`}
         {mode === "dates"
           ? " Cộng đúng từ ngày đã chọn đến ngày đã chọn."
-          : scope !== "personal"
-            ? ` Gia đình tính từ ngày 25 tháng trước đến ngày 24${scope === "family" ? ` (${monthRangeLabel(dayMonth)})` : ""}.`
-            : ""}
+          : ` Tháng ${monthRangeLabel(mode === "month" ? dayMonth : endMonth)}. Lương về ngày 23 hoặc 24 vẫn tính vào tháng này.`}
         {" "}Chuyển khoản không tính là thu hay chi. Cột xanh là thu, cột đỏ là chi.
       </small>
       <BuyAgain transactions={scoped} today={today} showScope={scope === "all"} />
@@ -84,8 +82,8 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
   );
 }
 
-function openingDates(month: string, scope: LedgerScope): { from: string; to: string } {
-  const bounds = monthBounds(month, scope);
+function openingDates(month: string): { from: string; to: string } {
+  const bounds = monthBounds(month);
   return bounds ? { from: bounds.start, to: bounds.end } : { from: `${month}-01`, to: `${month}-01` };
 }
 
@@ -108,10 +106,10 @@ function MonthDays({ transactions, month, today, scope, onMonth }: { transaction
       ) : (
         <>
           <ColumnChart
-            width={scope === "personal" ? 28 : 40}
+            width={40}
             items={points.map((point) => ({
               key: point.date,
-              label: scope === "personal" ? String(Number(point.date.slice(8, 10))) : formatDay(point.date),
+              label: formatDay(point.date),
               income: point.income,
               expense: point.expense,
               current: point.date === today,
@@ -121,14 +119,14 @@ function MonthDays({ transactions, month, today, scope, onMonth }: { transaction
           <Totals income={income} expense={expense} averageLabel="Chi trung bình / ngày" periods={points.length} />
           {(topExpense || topIncome) && (
             <div className="compare">
-              {topExpense && <p>Chi nhiều nhất: {dayName(topExpense.date)} · {formatVnd(topExpense.expense)}</p>}
-              {topIncome && <p>Thu nhiều nhất: {dayName(topIncome.date)} · {formatVnd(topIncome.income)}</p>}
+              {topExpense && <p>Chi nhiều nhất: {formatFullDay(topExpense.date)} · {formatVnd(topExpense.expense)}</p>}
+              {topIncome && <p>Thu nhiều nhất: {formatFullDay(topIncome.date)} · {formatVnd(topIncome.income)}</p>}
             </div>
           )}
           <div className="list gap">
             {active.length === 0 && <div className="empty">Chưa có thu chi trong tháng này.</div>}
             {active.map((point) => (
-              <AmountRow key={point.date} title={scope === "personal" ? dayName(point.date) : formatFullDay(point.date)} left={point.left} income={point.income} expense={point.expense} />
+              <AmountRow key={point.date} title={formatFullDay(point.date)} left={point.left} income={point.income} expense={point.expense} />
             ))}
           </div>
         </>
@@ -365,10 +363,6 @@ function axisLabel(month: string, multiYear: boolean): string {
   const [year, mon] = month.split("-");
   const label = `T${Number(mon)}`;
   return multiYear ? `${label}/${year.slice(2)}` : label;
-}
-
-function dayName(date: string): string {
-  return `Ngày ${Number(date.slice(8, 10))}`;
 }
 
 function barHeight(value: number, peak: number): string {

@@ -1,5 +1,5 @@
 import { PALETTE } from "./defaults";
-import { dateInLedgerMonth, formatDay, formatVnd, isIsoDate, monthBounds, shiftMonth } from "./money";
+import { dateInLedgerMonth, formatDay, formatVnd, incomeBounds, isIsoDate, monthBounds, shiftMonth } from "./money";
 import type { Account, AppData, Category, LedgerScope, Repeat, ReportScope, Tone, Transaction, TxType } from "./types";
 
 export interface AccountSnapshot {
@@ -263,16 +263,12 @@ function calendarDates(month: string): string[] {
   return dates;
 }
 
-/** Gia đình: 25 tháng trước đến 24. Tổng: từ 25 tháng trước đến hết tháng lịch, vì hai sổ lệch nhau. */
-function datesInMonth(month: string, scope: ReportScope): string[] {
-  if (scope === "all") {
-    const family = monthBounds(month, "family");
-    const personal = monthBounds(month, "personal");
-    if (!family || !personal) return [];
-    return eachDate(family.start, personal.end);
-  }
-  const bounds = monthBounds(month, scope);
-  return bounds ? eachDate(bounds.start, bounds.end) : [];
+/** Từ ngày 23 tháng trước (thu sớm) đến ngày 24 tháng này (hết kỳ chi). */
+function datesInMonth(month: string, _scope: ReportScope): string[] {
+  const income = incomeBounds(month);
+  const spend = monthBounds(month);
+  if (!income || !spend) return [];
+  return eachDate(income.start, spend.end);
 }
 
 function eachDate(start: string, end: string): string[] {
@@ -290,7 +286,7 @@ function eachDate(start: string, end: string): string[] {
 function matchesMonth(tx: Transaction, month: string, scope?: ReportScope): boolean {
   if (!scope) return tx.date.startsWith(month);
   if (scope !== "all" && tx.scope !== scope) return false;
-  return dateInLedgerMonth(tx.date, month, scope === "all" ? tx.scope : scope);
+  return dateInLedgerMonth(tx.date, month, tx.type);
 }
 
 function isMonth(value: string): boolean {
@@ -329,7 +325,7 @@ export function categorySpend(data: AppData, month: string, scope: ReportScope =
   const subs = new Map<string, Map<string, number>>();
   let monthExpense = 0;
   for (const tx of data.transactions) {
-    if (tx.type !== "x" || !dateInLedgerMonth(tx.date, month, scope === "all" ? tx.scope : scope)) continue;
+    if (tx.type !== "x" || !dateInLedgerMonth(tx.date, month, "x")) continue;
     if (scope !== "all" && tx.scope !== scope) continue;
     monthExpense += tx.amount;
     totals.set(tx.category, (totals.get(tx.category) ?? 0) + tx.amount);
@@ -423,7 +419,7 @@ export function groupByWeek(transactions: Transaction[], month: string, today: s
     bucket.transactions.push(tx);
     buckets.set(start, bucket);
   }
-  const currentStart = (scope ? dateInLedgerMonth(today, month, scope) : today.startsWith(month)) ? weekStart(today) : null;
+  const currentStart = (scope ? dateInLedgerMonth(today, month) : today.startsWith(month)) ? weekStart(today) : null;
   if (currentStart && !buckets.has(currentStart)) {
     buckets.set(currentStart, { start: currentStart, end: addDays(currentStart, 6), income: 0, expense: 0, transactions: [] });
   }

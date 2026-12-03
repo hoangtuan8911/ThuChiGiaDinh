@@ -208,14 +208,17 @@ describe("số dư và thẻ", () => {
       tx({ id: 5, type: "x", date: "2026-12-02", amount: 4_000, accountId: "a1", scope: "personal" }),
     ];
     expect(monthRangeLabel("2026-12")).toBe("25/11 – 24/12");
-    expect(ledgerMonthOf("2026-12-02", "family")).toBe("2026-12");
-    expect(ledgerMonthOf("2026-12-25", "family")).toBe("2027-01");
-    expect(ledgerMonthOf("2026-01-24", "family")).toBe("2026-01");
-    expect(ledgerMonthOf("2025-12-25", "family")).toBe("2026-01");
-    expect(ledgerMonthOf("2026-12-25", "personal")).toBe("2026-12");
-    expect(viewingMonth(new Date(2026, 11, 2), "family")).toBe("2026-12");
-    expect(viewingMonth(new Date(2026, 11, 25), "family")).toBe("2027-01");
-    expect(viewingMonth(new Date(2026, 11, 25), "personal")).toBe("2026-12");
+    expect(ledgerMonthOf("2026-12-02")).toBe("2026-12");
+    expect(ledgerMonthOf("2026-12-25")).toBe("2027-01");
+    expect(ledgerMonthOf("2026-01-24")).toBe("2026-01");
+    expect(ledgerMonthOf("2025-12-25")).toBe("2026-01");
+    expect(ledgerMonthOf("2026-11-23", "t")).toBe("2026-12");
+    expect(ledgerMonthOf("2026-11-24", "t")).toBe("2026-12");
+    expect(ledgerMonthOf("2026-11-22", "t")).toBe("2026-11");
+    expect(ledgerMonthOf("2026-11-24", "x")).toBe("2026-11");
+    expect(viewingMonth(new Date(2026, 11, 2))).toBe("2026-12");
+    expect(viewingMonth(new Date(2026, 11, 24))).toBe("2026-12");
+    expect(viewingMonth(new Date(2026, 11, 25))).toBe("2027-01");
 
     const december = monthTotals(rows, "2026-12", "family");
     expect(december.income).toBe(20_000_000);
@@ -226,17 +229,35 @@ describe("số dư và thẻ", () => {
     expect(monthTotals(rows, "2026-12", "all")).toMatchObject({ income: 20_000_000, expense: 54_000 });
 
     const days = daySeries(rows, "2026-12", "family");
-    expect(days[0]?.date).toBe("2026-11-25");
+    expect(days[0]?.date).toBe("2026-11-23");
     expect(days.at(-1)?.date).toBe("2026-12-24");
-    expect(days).toHaveLength(30);
+    expect(days).toHaveLength(32);
     expect(days.find((day) => day.date === "2026-11-25")).toMatchObject({ income: 20_000_000, expense: 0 });
-    expect(daySeries(rows, "2026-03", "family")).toHaveLength(28);
-    expect(daySeries(rows, "2024-03", "family")).toHaveLength(29);
+    expect(daySeries(rows, "2026-03", "family")).toHaveLength(30);
+    expect(daySeries(rows, "2024-03", "family")).toHaveLength(31);
 
     const listed = screenOrder(rows, "2026-12", "family").map((item) => item.date);
     expect(listed).toEqual(["2026-12-24", "2026-11-25"]);
     expect(groupByWeek(rows, "2026-11", "2026-11-26", "family").currentStart).toBeNull();
     expect(groupByWeek(rows, "2026-12", "2026-12-02", "family").currentStart).toBe("2026-11-30");
+  });
+
+  it("lương về sớm ngày 23 hoặc 24 tính vào tháng mới, chi thì không", () => {
+    const rows = [
+      tx({ id: 1, type: "t", date: "2026-11-23", amount: 15_000_000, accountId: "a1" }),
+      tx({ id: 2, type: "t", date: "2026-11-22", amount: 1_000, accountId: "a1" }),
+      tx({ id: 3, type: "x", date: "2026-11-23", amount: 40_000, accountId: "a1" }),
+      tx({ id: 4, type: "x", date: "2026-11-24", amount: 20_000, accountId: "a1" }),
+      tx({ id: 5, type: "t", date: "2026-11-24", amount: 8_000_000, accountId: "a1", scope: "personal" }),
+      tx({ id: 6, type: "x", date: "2026-11-30", amount: 5_000, accountId: "a1", scope: "personal" }),
+    ];
+    expect(monthTotals(rows, "2026-12", "family")).toMatchObject({ income: 15_000_000, expense: 0 });
+    expect(monthTotals(rows, "2026-11", "family")).toMatchObject({ income: 1_000, expense: 60_000 });
+    expect(monthTotals(rows, "2026-12", "personal")).toMatchObject({ income: 8_000_000, expense: 5_000 });
+    expect(monthTotals(rows, "2026-11", "personal")).toMatchObject({ income: 0, expense: 0 });
+    const listed = screenOrder(rows, "2026-12", "family").map((item) => item.id);
+    expect(listed).toEqual([1]);
+    expect(screenOrder(rows, "2026-11", "family").map((item) => item.id)).toEqual([4, 3, 2]);
   });
 
   it("báo cáo theo ngày cộng đúng khoảng, không theo tháng lương", () => {
