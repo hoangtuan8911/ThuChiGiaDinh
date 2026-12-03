@@ -510,6 +510,7 @@ pre {
 }
 .menu-list button span { width: 1.4em; text-align: center; }
 .menu-list button.danger { border-color: var(--chi); color: var(--chi); }
+.rail { display: none; }
 .mn.sheet { margin: 8px 0 4px; }
 .mn.sheet b { color: var(--tx); }
 .mn.sheet button { background: var(--bd); color: var(--tx); }
@@ -560,12 +561,20 @@ pre {
 .report-amts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 
 @media (min-width: 980px) {
-  .page {
-    max-width: 1120px;
-    padding: 20px 20px 28px;
+  .page { max-width: none; padding: 0 0 16px; }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    border-radius: 0;
+    padding: 10px 16px;
   }
-  header { border-radius: 18px; }
-  .top { gap: 16px; }
+  .top { flex: 1 1 280px; gap: 16px; }
+  .menu-btn { display: none; }
+  .cloud-line { width: auto; margin-top: 0; max-width: 280px; }
+  .status, .build-time { width: auto; margin-top: 0; }
+  .mn { margin: 0 0 0 auto; }
   .scope-bar {
     position: static;
     left: auto;
@@ -584,17 +593,38 @@ pre {
   .scope-switch,
   .page.family .scope-switch,
   .page.personal .scope-switch { background: rgba(255, 255, 255, 0.28); }
-  main { margin-top: 16px; padding: 0; }
+  main { margin-top: 12px; padding: 0 12px; }
   .desk {
     display: grid;
-    grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: 248px minmax(320px, 420px) minmax(0, 1fr);
+    gap: 12px;
     align-items: start;
   }
+  .rail {
+    display: block;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: 14px;
+    padding: 4px 8px 10px;
+  }
+  .rail .menu-list { gap: 2px; }
+  .rail .menu-label { margin: 12px 6px 4px; }
+  .rail .menu-list button {
+    border: 0;
+    background: transparent;
+    padding: 7px 8px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .rail .menu-list button:hover { background: var(--bd); }
   .fm {
     position: sticky;
-    top: 16px;
-    max-height: calc(100dvh - 32px);
+    top: 12px;
+    max-height: calc(100dvh - 24px);
     overflow: auto;
   }
   .ov-bg { align-items: center; padding: 28px 16px; }

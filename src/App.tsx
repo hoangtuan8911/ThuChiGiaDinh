@@ -77,8 +77,8 @@ const KIND_ICON: Record<AccountKind, string> = { bank: "🏦", ew: "📱", cash:
 const BUILD_TIME = __BUILD_TIME__;
 
 const HELP: { title: string; body: string }[] = [
-  { title: "Hai sổ", body: "Công tắc ở cuối màn hình: gạt trái là Gia đình (nền sáng), gạt phải là Cá nhân (nền tối). Bấm đúng phía đang chọn thì không đổi. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ." },
-  { title: "Mở menu", body: "Vuốt từ mép trái hoặc mép phải của màn hình vào trong. Menu trượt ra từ đúng phía vừa vuốt, kể cả khi đang cuộn xuống dưới. Nút ☰ Menu ở đầu trang vẫn dùng được." },
+  { title: "Hai sổ", body: "Gạt trái là Gia đình (nền sáng), gạt phải là Cá nhân (nền tối). Trên điện thoại công tắc ở cuối màn hình. Trên máy tính công tắc ở đầu trang. Bấm đúng phía đang chọn thì không đổi. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ." },
+  { title: "Mở menu", body: "Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái." },
   { title: "Sẽ mua lại", body: "Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần." },
   { title: "Nhập liệu ngay trên trang chủ", body: "Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr." },
   { title: "Chia lương", body: "Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó." },
@@ -179,6 +179,7 @@ export function App() {
     let swallowTimer = 0;
 
     function onStart(event: TouchEvent) {
+      if (window.matchMedia("(min-width: 980px)").matches) return;
       if (event.touches.length !== 1 || dialogsRef.current.length > 0) {
         tracking = null;
         return;
@@ -812,6 +813,16 @@ export function App() {
           </div>
         )}
         <div className="desk">
+        <nav className="rail" aria-label="Menu">
+          <MenuSheet
+            docked
+            onClose={() => {}}
+            onPick={(next) => push(next)}
+            onBackup={() => void backup()}
+            onRestore={() => fileRef.current?.click()}
+            onReset={resetAllData}
+          />
+        </nav>
         <div className="c fm gap" id="fm" ref={formRef}>
           <h3>{editing === null ? "Thêm giao dịch" : "Sửa giao dịch"}</h3>
           <div className="seg three">
@@ -1798,19 +1809,22 @@ function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onEx
   );
 }
 
-function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset }: {
+function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset, docked = false }: {
   onClose: () => void;
   onPick: (dialog: Dialog) => void;
   onBackup: () => void;
   onRestore: () => void;
   onReset: () => void;
+  docked?: boolean;
 }) {
   return (
     <>
-      <div className="drawer-head">
-        <h3>Menu</h3>
-        <button type="button" className="drawer-x" aria-label="Đóng menu" onClick={onClose}>✕</button>
-      </div>
+      {!docked && (
+        <div className="drawer-head">
+          <h3>Menu</h3>
+          <button type="button" className="drawer-x" aria-label="Đóng menu" onClick={onClose}>✕</button>
+        </div>
+      )}
       <p className="menu-label">Số liệu</p>
       <div className="menu-list">
         <button type="button" onClick={() => onPick({ kind: "totals" })}><span aria-hidden="true">💵</span> Tổng thu chi</button>
@@ -1842,7 +1856,7 @@ function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset }: {
       <div className="menu-list tail">
         <button type="button" onClick={() => onPick({ kind: "help" })}><span aria-hidden="true">❓</span> Hướng dẫn</button>
       </div>
-      <div className="btns"><button type="button" className="b2" onClick={onClose}>Đóng</button></div>
+      {!docked && <div className="btns"><button type="button" className="b2" onClick={onClose}>Đóng</button></div>}
     </>
   );
 }
