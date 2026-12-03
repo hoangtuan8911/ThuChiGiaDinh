@@ -484,6 +484,8 @@ export function App() {
     setType(next);
     if (next !== "t") setSplit(false);
     if (editing === null) setRememberedType(next);
+    const selected = dataRef.current.accounts.find((account) => account.id === accountId);
+    if (selected?.kind === "sv") setAccountId("");
     if (next === "p") return;
     const flow: Flow = next === "t" ? "income" : "expense";
     const names = listOf(dataRef.current, scope, flow).map((item) => item.name);
@@ -726,6 +728,7 @@ export function App() {
   const subOptions = [...(parent?.subs ?? [])];
   if (sub && !subOptions.includes(sub)) subOptions.push(sub);
   const accountLabel = type === "t" ? "Vào tài khoản" : type === "x" ? "Chi từ tài khoản" : "Từ tài khoản";
+  const sourceAccounts = data.accounts.filter((account) => account.kind !== "sv" || (editing !== null && account.id === accountId));
   const suggestions = recentAmounts(data.transactions, { scope, type, category, sub });
   const typedAmount = parseAmount(amount);
   const splitting = type === "t" && editing === null && split;
@@ -912,7 +915,7 @@ export function App() {
               <label>{accountLabel}</label>
               <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
                 <option value="">— Chọn tài khoản —</option>
-                {data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+                {sourceAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
               </select>
             </div>
             {type === "p" ? (
@@ -957,7 +960,7 @@ export function App() {
                   <label htmlFor="saving-payout">Tài khoản nhận lãi</label>
                   <select id="saving-payout" value={payoutId} onChange={(event) => setPayoutId(event.target.value)}>
                     <option value="">— Chọn tài khoản —</option>
-                    {data.accounts.filter((account) => account.id !== toAccountId).map((account) => (
+                    {data.accounts.filter((account) => account.kind !== "sv" && account.id !== toAccountId).map((account) => (
                       <option key={account.id} value={account.id}>{account.name}</option>
                     ))}
                   </select>
