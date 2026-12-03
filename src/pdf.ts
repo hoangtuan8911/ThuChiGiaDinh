@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import { accountSnapshots, cashOutlook, categorySpend, monthTotals, orderOf, planYearTotals, spanReport, txsInSpan, type CashMonth } from "./calc";
+import { accountSnapshots, cashOutlook, categorySpend, isScheduledExpense, monthTotals, orderOf, planYearTotals, spanReport, txsInSpan, type CashMonth } from "./calc";
 import { dateInLedgerMonth, formatDay, formatFullDay, formatVnd, monthLabel, monthRangeLabel, shiftMonth, shortVnd, todayISO } from "./money";
 import { REPORT_SCOPE_LABEL, type AppData, type PlanTable, type ReportScope, type Transaction } from "./types";
 
@@ -79,24 +79,26 @@ export interface PdfOptions {
   spanMax?: number;
   /** Cộng đúng hai ngày này, không theo tháng lương. */
   dates?: { from: string; to: string };
+  /** Chi sau ngày này chưa tính vào tổng và số dư. */
+  today?: string;
 }
 
 const DETAIL_MAX = 6;
 const TREND_MONTHS = 12;
 
-export function buildMonthReport(data: AppData, month: string, scope: ReportScope = "family", span = 1, spanMax = DETAIL_MAX): MonthReport {
+export function buildMonthReport(data: AppData, month: string, scope: ReportScope = "family", span = 1, spanMax = DETAIL_MAX, today?: string): MonthReport {
   const count = clampSpan(span, spanMax);
   const scoped = scope === "all" ? data.transactions : data.transactions.filter((tx) => tx.scope === scope);
   const monthList = Array.from({ length: count }, (_, index) => shiftMonth(month, index - (count - 1)));
   const slices = monthList.map((pointMonth) => {
-    const totals = monthTotals(scoped, pointMonth, scope);
+    const totals = monthTotals(scoped, pointMonth, scope, today);
     return {
       month: pointMonth,
       monthText: monthLabel(pointMonth),
       income: totals.income,
       expense: totals.expense,
       left: totals.left,
-      days: daysIn(data, scoped, pointMonth, scope),
+      days: daysIn(data, scoped, pointMonth, scope, today),
     };
   });
   const income = slices.reduce((sum, slice) => sum + slice.income, 0);
@@ -104,7 +106,7 @@ export function buildMonthReport(data: AppData, month: string, scope: ReportScop
   const ratio = ratioOf(income, expense);
   const trend = Array.from({ length: TREND_MONTHS }, (_, index) => {
     const pointMonth = shiftMonth(month, index - (TREND_MONTHS - 1));
-    const point = monthTotals(scoped, pointMonth, scope);
+    const point = monthTotals(scoped, pointMonth, scope, today);
     return {
       month: pointMonth,
       label: trendLabel(pointMonth, index),
@@ -126,21 +128,21 @@ export function buildMonthReport(data: AppData, month: string, scope: ReportScop
     ratioText: ratio.ratioText,
     ratioBad: ratio.ratioBad,
     averageExpense: trend.reduce((sum, point) => sum + point.expense, 0) / TREND_MONTHS,
-    accounts: accountLines(data),
-    categories: count === 1 ? monthCategories(data, month, scope) : mergedCategories(data, monthList, scope),
+    accounts: accountLines(data, today),
+    categories: count === 1 ? monthCategories(data, month, scope, today) : mergedCategories(data, monthList, scope, today),
     trend,
     months: slices,
     days: slices.flatMap((slice) => slice.days),
   };
 }
 
-export function buildDateReport(data: AppData, from: string, to: string, scope: ReportScope = "family"): MonthReport | null {
-  const span = spanReport(data.transactions, from, to, scope);
+export function buildDateReport(data: AppData, from: string, to: string, scope: ReportScope = "family", today?: string): MonthReport | null {
+  const span = spanReport(data.transactions, from, to, scope, today);
   const picked = txsInSpan(data.transactions, from, to, scope);
   if (!span || !picked) return null;
   const ratio = ratioOf(span.income, span.expense);
   const text = rangeText(span.from, span.to);
-  const days = daysFrom(data, picked);
+  const days = daysFrom(data, picked, today);
   return {
     heading: "Thu Chi Gia Đình",
     scopeText: REPORT_SCOPE_LABEL[scope],
@@ -154,7 +156,7 @@ export function buildDateReport(data: AppData, from: string, to: string, scope: 
     ratioText: ratio.ratioText,
     ratioBad: ratio.ratioBad,
     averageExpense: span.dayCount > 0 ? span.expense / span.dayCount : 0,
-    accounts: accountLines(data),
+    accounts: accountLines(data, today),
     categories: span.categories.map((row) => ({ name: row.name, total: row.total, caption: `${row.percent.toFixed(0)}% tổng chi` })),
     trend: [],
     months: [{ month: span.from.slice(0, 7), monthText: text, income: span.income, expense: span.expense, left: span.left, days }],
@@ -167,8 +169,8 @@ function rangeText(from: string, to: string): string {
   return `${formatFullDay(from)} – ${formatFullDay(to)}`;
 }
 
-function accountLines(data: AppData): MonthReport["accounts"] {
-  return accountSnapshots(data).map((snapshot) => {
+function accountLines(data: AppData, today?: string): MonthReport["accounts"] {
+  return accountSnapshots(data, today).map((snapshot) => {
     const card = snapshot.account.kind === "cr";
     const detail = card
       ? `Dư nợ ${formatVnd(snapshot.debt ?? 0)}${snapshot.account.limit ? ` / hạn mức ${formatVnd(snapshot.account.limit)}` : ""}`
@@ -185,8 +187,8 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
   const scope = options.scope ?? "family";
   const dated = Boolean(options.dates);
   const report = options.dates
-    ? buildDateReport(data, options.dates.from, options.dates.to, scope)
-    : buildMonthReport(data, month, scope, options.span ?? 1, options.spanMax ?? DETAIL_MAX);
+    ? buildDateReport(data, options.dates.from, options.dates.to, scope, options.today)
+    : buildMonthReport(data, month, scope, options.span ?? 1, options.spanMax ?? DETAIL_MAX, options.today);
   if (!report) throw new Error("khoảng ngày không hợp lệ");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   doc.addFileToVFS("Roboto-Regular.ttf", fontBase64);
@@ -659,9 +661,10 @@ function clampSpan(span: number, max = DETAIL_MAX): number {
   return Math.min(cap, span);
 }
 
-function daysFrom(data: AppData, transactions: Transaction[]): ReportDay[] {
+function daysFrom(data: AppData, transactions: Transaction[], today?: string): ReportDay[] {
   const days = new Map<string, Transaction[]>();
   for (const tx of transactions) {
+    if (tx.type === "x" && today && isScheduledExpense(tx, today)) continue;
     const list = days.get(tx.date) ?? [];
     list.push(tx);
     days.set(tx.date, list);
@@ -682,9 +685,10 @@ function daysFrom(data: AppData, transactions: Transaction[]): ReportDay[] {
   });
 }
 
-function daysIn(data: AppData, transactions: Transaction[], month: string, _scope: ReportScope): ReportDay[] {
+function daysIn(data: AppData, transactions: Transaction[], month: string, _scope: ReportScope, today?: string): ReportDay[] {
   const days = new Map<string, Transaction[]>();
   for (const tx of transactions) {
+    if (tx.type === "x" && today && isScheduledExpense(tx, today)) continue;
     if (!dateInLedgerMonth(tx.date, month, tx.type)) continue;
     const list = days.get(tx.date) ?? [];
     list.push(tx);
@@ -706,16 +710,16 @@ function daysIn(data: AppData, transactions: Transaction[], month: string, _scop
   });
 }
 
-function monthCategories(data: AppData, month: string, scope: ReportScope): MonthReport["categories"] {
-  return categorySpend(data, month, scope)
+function monthCategories(data: AppData, month: string, scope: ReportScope, today?: string): MonthReport["categories"] {
+  return categorySpend(data, month, scope, today)
     .filter((row) => row.total > 0)
     .map((row) => ({ name: row.name, total: row.total, caption: row.tag ? `${row.caption} · ${row.tag}` : row.caption }));
 }
 
-function mergedCategories(data: AppData, months: string[], scope: ReportScope): MonthReport["categories"] {
+function mergedCategories(data: AppData, months: string[], scope: ReportScope, today?: string): MonthReport["categories"] {
   const totals = new Map<string, number>();
   for (const month of months) {
-    for (const row of categorySpend(data, month, scope)) {
+    for (const row of categorySpend(data, month, scope, today)) {
       if (row.total <= 0) continue;
       totals.set(row.name, (totals.get(row.name) ?? 0) + row.total);
     }

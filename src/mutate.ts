@@ -612,7 +612,7 @@ export function reconcileAccount(data: AppData, input: {
   const account = data.accounts.find((item) => item.id === input.accountId);
   if (!account) return fail("Chọn tài khoản");
   if (account.kind === "sv") return fail("Sổ tiết kiệm đối soát bằng Tất toán.");
-  const snapshot = accountSnapshots(data).find((item) => item.account.id === account.id);
+  const snapshot = accountSnapshots(data, input.today).find((item) => item.account.id === account.id);
   if (!snapshot) return fail("Chọn tài khoản");
   const byDebt = account.kind === "cr" && !(account.limit && account.limit > 0);
   const move = reconcileMove(checkFigure(snapshot), actual, byDebt);

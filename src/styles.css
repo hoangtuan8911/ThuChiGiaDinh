@@ -300,6 +300,7 @@ button.row { font-size: 15px; font-weight: 400; border-top: 0; border-left: 0; b
 .amt.t { color: var(--thu); }
 .amt.x { color: var(--chi); }
 .amt.p { color: var(--pri); }
+.amt.ahead { color: var(--warn); }
 .list { background: var(--card); border-radius: 14px; border: 1px solid var(--bd); overflow: hidden; }
 .bar { height: 7px; border-radius: 5px; background: var(--bd); overflow: hidden; margin-top: 5px; }
 .bar i { display: block; height: 100%; background: var(--thu); }

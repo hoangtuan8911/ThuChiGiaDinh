@@ -39,9 +39,19 @@ export function orderOf(tx: Transaction): number {
   return tx.order ?? tx.id;
 }
 
-export function netFlow(transactions: Transaction[], accountId: string): number {
+/** Chi chọn ngày sau hôm nay: đã ghi sổ, chưa trừ tài khoản. Đến đúng ngày thì tính. */
+export function isScheduledExpense(tx: Transaction, today: string): boolean {
+  return tx.type === "x" && isIsoDate(today) && tx.date > today;
+}
+
+function booked(tx: Transaction, today?: string): boolean {
+  return !today || !isScheduledExpense(tx, today);
+}
+
+export function netFlow(transactions: Transaction[], accountId: string, today?: string): number {
   let net = 0;
   for (const tx of transactions) {
+    if (!booked(tx, today)) continue;
     if (tx.type === "t") {
       if (tx.accountId === accountId) net += tx.amount;
     } else if (tx.type === "x") {
@@ -54,9 +64,9 @@ export function netFlow(transactions: Transaction[], accountId: string): number 
   return net;
 }
 
-export function accountSnapshots(data: AppData): AccountSnapshot[] {
+export function accountSnapshots(data: AppData, today?: string): AccountSnapshot[] {
   return data.accounts.map((account) => {
-    const net = netFlow(data.transactions, account.id);
+    const net = netFlow(data.transactions, account.id, today);
     if (account.kind === "cr") {
       const debt = account.opening - net;
       const limit = account.limit ?? 0;
@@ -161,7 +171,7 @@ export interface SpanReport {
 const CHART_DAY_MAX = 42;
 
 /** Cộng thu chi đúng từ ngày đến ngày. Không dùng tháng lương 25–24. Đảo hai đầu vẫn đọc được. */
-export function spanReport(transactions: Transaction[], from: string, to: string, scope: ReportScope = "family"): SpanReport | null {
+export function spanReport(transactions: Transaction[], from: string, to: string, scope: ReportScope = "family", today?: string): SpanReport | null {
   const picked = txsInSpan(transactions, from, to, scope);
   if (!picked) return null;
   const start = from <= to ? from : to;
@@ -177,7 +187,7 @@ export function spanReport(transactions: Transaction[], from: string, to: string
     if (tx.type === "t") {
       income += tx.amount;
       bucket.income += tx.amount;
-    } else {
+    } else if (booked(tx, today)) {
       expense += tx.amount;
       bucket.expense += tx.amount;
       totals.set(tx.category, (totals.get(tx.category) ?? 0) + tx.amount);
@@ -245,17 +255,17 @@ function inclusiveDays(from: string, to: string): number {
   return count;
 }
 
-export function monthSeries(transactions: Transaction[], from: string, to: string, scope?: ReportScope): { points: MonthPoint[]; truncated: boolean } {
+export function monthSeries(transactions: Transaction[], from: string, to: string, scope?: ReportScope, today?: string): { points: MonthPoint[]; truncated: boolean } {
   const span = monthSpan(from, to);
   const points = span.months.map((month) => {
-    const totals = monthTotals(transactions, month, scope);
+    const totals = monthTotals(transactions, month, scope, today);
     return { month, income: totals.income, expense: totals.expense, left: totals.left };
   });
   return { points, truncated: span.truncated };
 }
 
 /** Mỗi ngày trong tháng, kể cả ngày không có giao dịch. Chuyển khoản không tính. */
-export function daySeries(transactions: Transaction[], month: string, scope?: ReportScope): DayPoint[] {
+export function daySeries(transactions: Transaction[], month: string, scope?: ReportScope, today?: string): DayPoint[] {
   const dates = scope ? datesInMonth(month, scope) : calendarDates(month);
   if (dates.length === 0) return [];
   const income = new Map<string, number>();
@@ -263,7 +273,7 @@ export function daySeries(transactions: Transaction[], month: string, scope?: Re
   for (const tx of transactions) {
     if (!matchesMonth(tx, month, scope)) continue;
     if (tx.type === "t") income.set(tx.date, (income.get(tx.date) ?? 0) + tx.amount);
-    else if (tx.type === "x") expense.set(tx.date, (expense.get(tx.date) ?? 0) + tx.amount);
+    else if (tx.type === "x" && booked(tx, today)) expense.set(tx.date, (expense.get(tx.date) ?? 0) + tx.amount);
   }
   return dates.map((date) => {
     const inn = income.get(date) ?? 0;
@@ -313,13 +323,13 @@ function isMonth(value: string): boolean {
   return month >= 1 && month <= 12;
 }
 
-export function monthTotals(transactions: Transaction[], month: string, scope?: ReportScope): MonthTotals {
+export function monthTotals(transactions: Transaction[], month: string, scope?: ReportScope, today?: string): MonthTotals {
   let income = 0;
   let expense = 0;
   for (const tx of transactions) {
     if (!matchesMonth(tx, month, scope)) continue;
     if (tx.type === "t") income += tx.amount;
-    if (tx.type === "x") expense += tx.amount;
+    if (tx.type === "x" && booked(tx, today)) expense += tx.amount;
   }
   const left = income - expense;
   if (income <= 0 && expense > 0) {
@@ -338,12 +348,22 @@ export function monthTotals(transactions: Transaction[], month: string, scope?: 
   return { income, expense, left, tone: "ok", ratioText: `${ratio.toFixed(0)}%`, ratioNote: "" };
 }
 
-export function categorySpend(data: AppData, month: string, scope: ReportScope = "family"): CategorySpend[] {
+/** Tổng các khoản chi đã ghi nhưng chưa trừ, trong tháng đang xem. */
+export function scheduledSpend(transactions: Transaction[], month: string, today: string, scope?: ReportScope): number {
+  let total = 0;
+  for (const tx of transactions) {
+    if (!isScheduledExpense(tx, today) || !matchesMonth(tx, month, scope)) continue;
+    total += tx.amount;
+  }
+  return total;
+}
+
+export function categorySpend(data: AppData, month: string, scope: ReportScope = "family", today?: string): CategorySpend[] {
   const totals = new Map<string, number>();
   const subs = new Map<string, Map<string, number>>();
   let monthExpense = 0;
   for (const tx of data.transactions) {
-    if (tx.type !== "x" || !dateInLedgerMonth(tx.date, month, "x")) continue;
+    if (tx.type !== "x" || !booked(tx, today) || !dateInLedgerMonth(tx.date, month, "x")) continue;
     if (scope !== "all" && tx.scope !== scope) continue;
     monthExpense += tx.amount;
     totals.set(tx.category, (totals.get(tx.category) ?? 0) + tx.amount);
@@ -433,7 +453,7 @@ export function groupByWeek(transactions: Transaction[], month: string, today: s
     const start = weekStart(tx.date);
     const bucket = buckets.get(start) ?? { start, end: addDays(start, 6), income: 0, expense: 0, transactions: [] };
     if (tx.type === "t") bucket.income += tx.amount;
-    if (tx.type === "x") bucket.expense += tx.amount;
+    if (tx.type === "x" && booked(tx, today)) bucket.expense += tx.amount;
     bucket.transactions.push(tx);
     buckets.set(start, bucket);
   }

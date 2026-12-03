@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, reconcileMove, savingsInterest, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, reconcileMove, savingsInterest, scheduledSpend, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
 import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, parseRate, shortVnd, viewingMonth } from "./money";
@@ -820,5 +820,52 @@ describe("đối soát số dư", () => {
     const fix = { how: "category" as const, category: "Điều chỉnh số dư", otherAccountId: "" };
     expect(reconcileAccount(data, { accountId: id, actualText: "0", date: "2026-12-03", scope: "family", today: "2026-12-03", ...fix }).ok).toBe(false);
     expect(reconcileAccount(data, { accountId: "a1", actualText: "1", date: "2026-12-04", scope: "family", today: "2026-12-03", ...fix }).ok).toBe(false);
+  });
+});
+
+describe("dự kiến chi trước", () => {
+  const spend = {
+    type: "x" as const,
+    amountText: "200000",
+    date: "2026-12-10",
+    category: "Ăn uống",
+    sub: "",
+    accountId: "a1",
+    toAccountId: "",
+    note: "",
+    scope: "family" as const,
+  };
+
+  it("chưa trừ tài khoản khi ngày chi còn ở phía trước, trừ khi đến ngày", () => {
+    const saved = must(saveTransaction(freshData(), spend));
+    expect(accountSnapshots(saved, "2026-12-03").find((item) => item.account.id === "a1")?.available).toBe(0);
+    expect(accountSnapshots(saved, "2026-12-10").find((item) => item.account.id === "a1")?.available).toBe(-200_000);
+    expect(monthTotals(saved.transactions, "2026-12", "family", "2026-12-03").expense).toBe(0);
+    expect(monthTotals(saved.transactions, "2026-12", "family", "2026-12-10").expense).toBe(200_000);
+    expect(scheduledSpend(saved.transactions, "2026-12", "2026-12-03", "family")).toBe(200_000);
+    expect(scheduledSpend(saved.transactions, "2026-12", "2026-12-10", "family")).toBe(0);
+    expect(categorySpend(saved, "2026-12", "family", "2026-12-03").find((row) => row.name === "Ăn uống")).toBeUndefined();
+    const week = groupByWeek(saved.transactions, "2026-12", "2026-12-03", "family");
+    const bucket = week.buckets.find((item) => item.transactions.some((tx) => tx.amount === 200_000));
+    expect(bucket?.expense).toBe(0);
+    expect(bucket?.transactions).toHaveLength(1);
+    const card = must(saveTransaction(saved, { ...spend, accountId: "a2" }));
+    expect(accountSnapshots(card, "2026-12-03").find((item) => item.account.id === "a2")?.debt).toBe(0);
+    expect(accountSnapshots(card, "2026-12-10").find((item) => item.account.id === "a2")?.debt).toBe(200_000);
+  });
+
+  it("thu chọn ngày mai vẫn vào số dư ngay", () => {
+    const saved = must(saveTransaction(freshData(), {
+      type: "t",
+      amountText: "500000",
+      date: "2026-12-10",
+      category: "Lương",
+      sub: "",
+      accountId: "a1",
+      toAccountId: "",
+      note: "",
+      scope: "family",
+    }));
+    expect(accountSnapshots(saved, "2026-12-03").find((item) => item.account.id === "a1")?.available).toBe(500_000);
   });
 });

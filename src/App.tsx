@@ -7,7 +7,9 @@ import {
   categorySpend,
   formatRate,
   groupByWeek,
+  isScheduledExpense,
   monthTotals,
+  scheduledSpend,
   moveWithinDay,
   activePlanTable,
   cashOutlook,
@@ -80,7 +82,7 @@ const HELP: { title: string; body: string }[] = [
   { title: "Hai sổ", body: "Gạt trái là Gia đình (nền sáng), gạt phải là Cá nhân (nền tối). Trên điện thoại công tắc ở cuối màn hình. Trên máy tính công tắc ở đầu trang. Bấm đúng phía đang chọn thì không đổi. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ." },
   { title: "Mở menu", body: "Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái." },
   { title: "Sẽ mua lại", body: "Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần." },
-  { title: "Nhập liệu ngay trên trang chủ", body: "Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr." },
+  { title: "Nhập liệu ngay trên trang chủ", body: "Chọn sổ Gia đình hoặc Cá nhân, rồi chọn Thu, Chi hoặc Chuyển. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ." },
   { title: "Chia lương", body: "Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó." },
   { title: "Sửa, xóa, sắp xếp", body: "Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm một giao dịch để đưa lên form. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước." },
   { title: "Tìm khoản đã chi", body: "Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng để mở khoản đó ra sửa." },
@@ -639,7 +641,7 @@ export function App() {
       const { buildPdf } = await import("./pdf");
       const font = await loadFont();
       const count = Math.min(6, Math.max(1, Math.round(span) || 1));
-      const blob = await buildPdf(dataRef.current, month, font, { includeBalances, scope: picked, span: count });
+      const blob = await buildPdf(dataRef.current, month, font, { includeBalances, scope: picked, span: count, today: todayISO() });
       const range = count > 1 ? `${shiftMonth(month, 1 - count)}-${month}` : month;
       await sharePdf(blob, pdfName(picked, range));
     } catch {
@@ -659,6 +661,7 @@ export function App() {
         span: request.kind === "months" ? request.span : 1,
         spanMax: request.kind === "months" ? request.span : undefined,
         dates: request.kind === "dates" ? { from: request.from, to: request.to } : undefined,
+        today: todayISO(),
       });
       const range = request.kind === "dates"
         ? `${request.from}-${request.to}`
@@ -706,11 +709,13 @@ export function App() {
     }
   }
 
+  const today = todayISO();
   const scopedTx = data.transactions.filter((tx) => tx.scope === scope);
-  const totals = monthTotals(scopedTx, month, scope);
-  const snapshots = accountSnapshots(data);
-  const spends = categorySpend(data, month, scope);
-  const weeks = groupByWeek(scopedTx, month, todayISO(), scope);
+  const totals = monthTotals(scopedTx, month, scope, today);
+  const ahead = scheduledSpend(scopedTx, month, today, scope);
+  const snapshots = accountSnapshots(data, today);
+  const spends = categorySpend(data, month, scope, today);
+  const weeks = groupByWeek(scopedTx, month, today, scope);
   const colors = allCategories(data, scope);
   const age = backupAgeDays(data.lastBackup, todayISO());
   const flow: Flow | null = type === "t" ? "income" : type === "x" ? "expense" : null;
@@ -925,6 +930,9 @@ export function App() {
               </div>
             )}
           </div>
+          {type === "x" && date > today && (
+            <small className="hint">Dự kiến chi trước. Khoản đã ghi vào sổ, chưa trừ tài khoản. Đến ngày {formatFullDay(date)} mới trừ.</small>
+          )}
           {type === "p" && (
             <>
               <label>Ngày</label>
@@ -1099,6 +1107,7 @@ export function App() {
           <h2>Giao dịch · {SCOPE_LABEL[scope]}</h2>
           <button type="button" onClick={() => push({ kind: "find" })}>Tìm</button>
         </div>
+        {ahead > 0 && <small className="hint">Dự kiến chưa trừ tài khoản: {formatVnd(ahead)}. Đến đúng ngày mới trừ.</small>}
         {weeks.buckets.length === 0 && <div className="list"><div className="empty">Chưa có giao dịch trong sổ {SCOPE_LABEL[scope].toLowerCase()}. Nhập ở form phía trên.</div></div>}
         {weeks.buckets.map((bucket) => {
           const open = weekOpen[bucket.start] ?? bucket.start === weeks.currentStart;
@@ -1124,12 +1133,13 @@ export function App() {
                         {tx.note ? ` · ${tx.note}` : ""}
                         {tx.repeat ? ` · ${repeatLabel(tx.repeat)}` : ""}
                         {depositTerm(data, tx)}
+                        {isScheduledExpense(tx, today) ? " · Dự kiến, chưa trừ tài khoản" : ""}
                       </small>
                       <button type="button" className="jump" onClick={(event) => { event.stopPropagation(); moveScope(tx.id); }}>
                         Chuyển sang {scope === "family" ? "Cá nhân" : "Gia đình"}
                       </button>
                     </div>
-                    <span className={`amt ${tx.type}`}>{tx.type === "t" ? "+" : tx.type === "p" ? "⇄ " : "−"}{formatVnd(tx.amount)}</span>
+                    <span className={`amt ${isScheduledExpense(tx, today) ? "ahead" : tx.type}`}>{isScheduledExpense(tx, today) ? "dự kiến " : tx.type === "t" ? "+" : tx.type === "p" ? "⇄ " : "−"}{formatVnd(tx.amount)}</span>
                     <span className="mv">
                       <button type="button" aria-label="Đưa lên" onClick={(event) => { event.stopPropagation(); move(tx.id, -1); }}>▲</button>
                       <button type="button" aria-label="Đưa xuống" onClick={(event) => { event.stopPropagation(); move(tx.id, 1); }}>▼</button>
@@ -1271,6 +1281,7 @@ export function App() {
                 <div className={`c ${totals.left < 0 ? "bad" : "ok"}`}><small>Còn lại</small><div className="v">{totals.left < 0 ? "⚠ " : ""}{formatVnd(totals.left)}</div></div>
                 <div className={`c ${toneClass(totals.tone)}`}><small>Chi / Thu</small><div className="v">{totals.ratioText}{totals.ratioNote}</div></div>
               </div>
+              {ahead > 0 && <small className="hint">Dự kiến chưa trừ tài khoản: {formatVnd(ahead)}. Tổng chi phía trên chưa tính khoản này.</small>}
               <div className="btns"><button type="button" className="b1" onClick={pop}>Đóng</button></div>
             </>
           )}
@@ -2086,7 +2097,7 @@ function AskDialog({ title, onCancel, onOk }: { title: string; onCancel: () => v
 }
 
 function AccountsSheet({ data, onClose, onAdd, onEdit }: { data: AppData; onClose: () => void; onAdd: () => void; onEdit: (id: string) => void }) {
-  const snapshots = accountSnapshots(data);
+  const snapshots = accountSnapshots(data, todayISO());
   return (
     <>
       <h3>🏦 Tài khoản / nguồn tiền</h3>
@@ -2203,7 +2214,7 @@ function depositTerm(data: AppData, tx: Transaction): string {
 }
 
 function ReconcilePanel({ data, scope, onCommit, onError }: { data: AppData; scope: LedgerScope; onCommit: (next: AppData) => void; onError: (text: string) => void }) {
-  const snaps = accountSnapshots(data).filter((snapshot) => snapshot.account.kind !== "sv");
+  const snaps = accountSnapshots(data, todayISO()).filter((snapshot) => snapshot.account.kind !== "sv");
   const [actuals, setActuals] = useState<Record<string, string>>({});
   const [date, setDate] = useState(todayISO);
   const [book, setBook] = useState<LedgerScope>(scope);

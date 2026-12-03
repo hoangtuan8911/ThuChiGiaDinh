@@ -29,7 +29,7 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
   const [dateFrom, setDateFrom] = useState(opening.from);
   const [dateTo, setDateTo] = useState(opening.to);
   const scoped = scope === "all" ? transactions : transactions.filter((tx) => tx.scope === scope);
-  const dateReport = spanReport(scoped, dateFrom, dateTo, scope);
+  const dateReport = spanReport(scoped, dateFrom, dateTo, scope, today);
   const monthCount = monthSpan(from, to).months.length;
 
   function exportCurrent() {
@@ -70,7 +70,7 @@ export function ReportSheet({ transactions, endMonth, today, initialScope, onClo
       {mode === "month" ? (
         <MonthDays transactions={scoped} month={dayMonth} today={today} scope={scope} onMonth={setDayMonth} />
       ) : mode === "range" ? (
-        <MonthRange transactions={scoped} endMonth={endMonth} from={from} to={to} scope={scope} onFrom={setFrom} onTo={setTo} />
+        <MonthRange transactions={scoped} endMonth={endMonth} from={from} to={to} scope={scope} today={today} onFrom={setFrom} onTo={setTo} />
       ) : (
         <DateSpan report={dateReport} today={today} from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
       )}
@@ -88,7 +88,7 @@ function openingDates(month: string): { from: string; to: string } {
 }
 
 function MonthDays({ transactions, month, today, scope, onMonth }: { transactions: Transaction[]; month: string; today: string; scope: ReportScope; onMonth: (month: string) => void }) {
-  const points = daySeries(transactions, month, scope);
+  const points = daySeries(transactions, month, scope, today);
   const active = points.filter((point) => point.income > 0 || point.expense > 0);
   const income = points.reduce((sum, point) => sum + point.income, 0);
   const expense = points.reduce((sum, point) => sum + point.expense, 0);
@@ -135,8 +135,8 @@ function MonthDays({ transactions, month, today, scope, onMonth }: { transaction
   );
 }
 
-function MonthRange({ transactions, endMonth, from, to, scope, onFrom, onTo }: { transactions: Transaction[]; endMonth: string; from: string; to: string; scope: ReportScope; onFrom: (value: string) => void; onTo: (value: string) => void }) {
-  const { points, truncated } = monthSeries(transactions, from, to, scope);
+function MonthRange({ transactions, endMonth, from, to, scope, today, onFrom, onTo }: { transactions: Transaction[]; endMonth: string; from: string; to: string; scope: ReportScope; today: string; onFrom: (value: string) => void; onTo: (value: string) => void }) {
+  const { points, truncated } = monthSeries(transactions, from, to, scope, today);
   const income = points.reduce((sum, point) => sum + point.income, 0);
   const expense = points.reduce((sum, point) => sum + point.expense, 0);
   const multiYear = new Set(points.map((point) => point.month.slice(0, 4))).size > 1;
