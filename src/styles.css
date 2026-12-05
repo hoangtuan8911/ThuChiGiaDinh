@@ -540,7 +540,8 @@ button.menu-label.on::after { content: "▾"; }
 .menu-label.quiet { text-transform: none; letter-spacing: 0; }
 .menu-list { display: flex; flex-direction: column; gap: 8px; }
 .menu-list.tail { margin-top: 14px; }
-.menu-list button {
+.menu-list > button,
+.menu-item .menu-go {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -554,8 +555,32 @@ button.menu-label.on::after { content: "▾"; }
   font-size: 16px;
   font-weight: 700;
 }
-.menu-list button span { width: 1.4em; text-align: center; }
-.menu-list button.danger { border-color: var(--chi); color: var(--chi); }
+.menu-list > button span,
+.menu-item .menu-go span { width: 1.4em; text-align: center; }
+.menu-list > button.danger,
+.menu-item .menu-go.danger { border-color: var(--chi); color: var(--chi); }
+.menu-item {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+.menu-item .menu-go { flex: 1; min-width: 0; }
+.menu-pin {
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--bd);
+  background: var(--bg);
+  color: var(--mu);
+  font-size: 16px;
+  padding: 0;
+}
+.menu-pin.on {
+  border-color: var(--pri);
+  color: var(--pri);
+  background: var(--bd);
+}
 .rail { display: none; }
 .mn.sheet { margin: 8px 0 4px; }
 .mn.sheet b { color: var(--tx); }

@@ -1914,6 +1914,54 @@ function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onEx
   );
 }
 
+type MenuPinId =
+  | "totals" | "find" | "balances"
+  | "accounts" | "cats" | "budgets"
+  | "report" | "pdf"
+  | "plans"
+  | "backup" | "restore" | "cloud" | "reset";
+
+type MenuGroupId = "figures" | "book" | "report" | "plan" | "data";
+
+type MenuEntry = {
+  id: MenuPinId;
+  icon: string;
+  label: string;
+  danger?: boolean;
+  run: () => void;
+};
+
+type MenuGroup = { id: MenuGroupId; label: string; items: MenuEntry[] };
+
+const MENU_PIN_KEY = "tcgd_menu_pins";
+const MENU_PIN_IDS: MenuPinId[] = [
+  "totals", "find", "balances",
+  "accounts", "cats", "budgets",
+  "report", "pdf",
+  "plans",
+  "backup", "restore", "cloud", "reset",
+];
+
+function readMenuPins(): Set<MenuPinId> {
+  try {
+    const raw = localStorage.getItem(MENU_PIN_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((id): id is MenuPinId => MENU_PIN_IDS.includes(id as MenuPinId)));
+  } catch {
+    return new Set();
+  }
+}
+
+function writeMenuPins(pins: Set<MenuPinId>) {
+  try {
+    localStorage.setItem(MENU_PIN_KEY, JSON.stringify([...pins]));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
 function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset, docked = false }: {
   onClose: () => void;
   onPick: (dialog: Dialog) => void;
@@ -1923,10 +1971,95 @@ function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset, docked = fal
   docked?: boolean;
 }) {
   useLang();
-  const [group, setGroup] = useState<string | null>(null);
-  function toggle(id: string) {
+  const [group, setGroup] = useState<MenuGroupId | null>(null);
+  const [pins, setPins] = useState<Set<MenuPinId>>(() => readMenuPins());
+  const groups: MenuGroup[] = [
+    {
+      id: "figures",
+      label: tr("Số liệu", "Figures"),
+      items: [
+        { id: "totals", icon: "💵", label: tr("Tổng thu chi", "Income and expense"), run: () => onPick({ kind: "totals" }) },
+        { id: "find", icon: "🔍", label: tr("Tìm khoản đã chi", "Find an expense"), run: () => onPick({ kind: "find" }) },
+        { id: "balances", icon: "💳", label: tr("Số dư tài khoản", "Balances"), run: () => onPick({ kind: "balances" }) },
+      ],
+    },
+    {
+      id: "book",
+      label: tr("Sổ", "Ledger"),
+      items: [
+        { id: "accounts", icon: "🏦", label: tr("Tài khoản", "Accounts"), run: () => onPick({ kind: "accounts" }) },
+        { id: "cats", icon: "⚙", label: tr("Danh mục", "Categories"), run: () => onPick({ kind: "cats", flow: "expense" }) },
+        { id: "budgets", icon: "🎯", label: tr("Ngân sách", "Budgets"), run: () => onPick({ kind: "budgets" }) },
+      ],
+    },
+    {
+      id: "report",
+      label: tr("Báo cáo", "Reports"),
+      items: [
+        { id: "report", icon: "📊", label: tr("Báo cáo", "Report"), run: () => onPick({ kind: "report" }) },
+        { id: "pdf", icon: "📄", label: tr("Xuất PDF", "Export PDF"), run: () => onPick({ kind: "pdf" }) },
+      ],
+    },
+    {
+      id: "plan",
+      label: tr("Dự tính", "Planning"),
+      items: [
+        { id: "plans", icon: "📅", label: tr("Khoản sẽ chi", "Planned spending"), run: () => onPick({ kind: "plans" }) },
+      ],
+    },
+    {
+      id: "data",
+      label: tr("Dữ liệu", "Data"),
+      items: [
+        { id: "backup", icon: "💾", label: tr("Sao lưu", "Back up"), run: onBackup },
+        { id: "restore", icon: "📥", label: tr("Khôi phục", "Restore"), run: onRestore },
+        { id: "cloud", icon: "☁", label: tr("Mây", "Cloud"), run: () => onPick({ kind: "cloud" }) },
+        { id: "reset", icon: "🗑", label: tr("Xóa toàn bộ dữ liệu", "Delete all data"), danger: true, run: onReset },
+      ],
+    },
+  ];
+
+  function toggleGroup(id: MenuGroupId) {
     setGroup((current) => current === id ? null : id);
   }
+
+  function togglePin(id: MenuPinId) {
+    setPins((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      writeMenuPins(next);
+      return next;
+    });
+  }
+
+  function renderItem(item: MenuEntry, withPin: boolean) {
+    if (!withPin) {
+      return (
+        <button key={item.id} type="button" className={item.danger ? "danger" : undefined} onClick={item.run}>
+          <span aria-hidden="true">{item.icon}</span> {item.label}
+        </button>
+      );
+    }
+    const pinned = pins.has(item.id);
+    return (
+      <div key={item.id} className="menu-item">
+        <button type="button" className={item.danger ? "menu-go danger" : "menu-go"} onClick={item.run}>
+          <span aria-hidden="true">{item.icon}</span> {item.label}
+        </button>
+        <button
+          type="button"
+          className={pinned ? "menu-pin on" : "menu-pin"}
+          aria-label={pinned ? tr(`Bỏ ghim ${item.label}`, `Unpin ${item.label}`) : tr(`Ghim ${item.label}`, `Pin ${item.label}`)}
+          aria-pressed={pinned}
+          onClick={() => togglePin(item.id)}
+        >
+          <span aria-hidden="true">📌</span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <>
       {!docked && (
@@ -1935,44 +2068,36 @@ function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset, docked = fal
           <button type="button" className="drawer-x" aria-label={tr("Đóng menu", "Close menu")} onClick={onClose}>✕</button>
         </div>
       )}
-      <button type="button" className={group === "figures" ? "menu-label on" : "menu-label"} onClick={() => toggle("figures")}>{tr("Số liệu", "Figures")}</button>
-      {group === "figures" && (
-        <div className="menu-list">
-          <button type="button" onClick={() => onPick({ kind: "totals" })}><span aria-hidden="true">💵</span> {tr("Tổng thu chi", "Income and expense")}</button>
-          <button type="button" onClick={() => onPick({ kind: "find" })}><span aria-hidden="true">🔍</span> {tr("Tìm khoản đã chi", "Find an expense")}</button>
-          <button type="button" onClick={() => onPick({ kind: "balances" })}><span aria-hidden="true">💳</span> {tr("Số dư tài khoản", "Balances")}</button>
-        </div>
-      )}
-      <button type="button" className={group === "book" ? "menu-label on" : "menu-label"} onClick={() => toggle("book")}>{tr("Sổ", "Ledger")}</button>
-      {group === "book" && (
-        <div className="menu-list">
-          <button type="button" onClick={() => onPick({ kind: "accounts" })}><span aria-hidden="true">🏦</span> {tr("Tài khoản", "Accounts")}</button>
-          <button type="button" onClick={() => onPick({ kind: "cats", flow: "expense" })}><span aria-hidden="true">⚙</span> {tr("Danh mục", "Categories")}</button>
-          <button type="button" onClick={() => onPick({ kind: "budgets" })}><span aria-hidden="true">🎯</span> {tr("Ngân sách", "Budgets")}</button>
-        </div>
-      )}
-      <button type="button" className={group === "report" ? "menu-label on" : "menu-label"} onClick={() => toggle("report")}>{tr("Báo cáo", "Reports")}</button>
-      {group === "report" && (
-        <div className="menu-list">
-          <button type="button" onClick={() => onPick({ kind: "report" })}><span aria-hidden="true">📊</span> {tr("Báo cáo", "Report")}</button>
-          <button type="button" onClick={() => onPick({ kind: "pdf" })}><span aria-hidden="true">📄</span> {tr("Xuất PDF", "Export PDF")}</button>
-        </div>
-      )}
-      <button type="button" className={group === "plan" ? "menu-label on" : "menu-label"} onClick={() => toggle("plan")}>{tr("Dự tính", "Planning")}</button>
-      {group === "plan" && (
-        <div className="menu-list">
-          <button type="button" onClick={() => onPick({ kind: "plans" })}><span aria-hidden="true">📅</span> {tr("Khoản sẽ chi", "Planned spending")}</button>
-        </div>
-      )}
-      <button type="button" className={group === "data" ? "menu-label on" : "menu-label"} onClick={() => toggle("data")}>{tr("Dữ liệu", "Data")}</button>
-      {group === "data" && (
-        <div className="menu-list">
-          <button type="button" onClick={onBackup}><span aria-hidden="true">💾</span> {tr("Sao lưu", "Back up")}</button>
-          <button type="button" onClick={onRestore}><span aria-hidden="true">📥</span> {tr("Khôi phục", "Restore")}</button>
-          <button type="button" onClick={() => onPick({ kind: "cloud" })}><span aria-hidden="true">☁</span> {tr("Mây", "Cloud")}</button>
-          <button type="button" className="danger" onClick={onReset}><span aria-hidden="true">🗑</span> {tr("Xóa toàn bộ dữ liệu", "Delete all data")}</button>
-        </div>
-      )}
+      {groups.map((section) => {
+        if (docked) {
+          return (
+            <div key={section.id}>
+              <p className="menu-label">{section.label}</p>
+              <div className="menu-list">
+                {section.items.map((item) => renderItem(item, false))}
+              </div>
+            </div>
+          );
+        }
+        const open = group === section.id;
+        const visible = open ? section.items : section.items.filter((item) => pins.has(item.id));
+        return (
+          <div key={section.id}>
+            <button
+              type="button"
+              className={open ? "menu-label on" : "menu-label"}
+              onClick={() => toggleGroup(section.id)}
+            >
+              {section.label}
+            </button>
+            {visible.length > 0 && (
+              <div className="menu-list">
+                {visible.map((item) => renderItem(item, true))}
+              </div>
+            )}
+          </div>
+        );
+      })}
       <div className="menu-list tail">
         <button type="button" onClick={() => onPick({ kind: "help" })}><span aria-hidden="true">❓</span> {tr("Hướng dẫn", "Guide")}</button>
       </div>
