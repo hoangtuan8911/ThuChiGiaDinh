@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, reconcileMove, savingsInterest, scheduledSpend, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, accountStatement, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, reconcileMove, savingsInterest, scheduledSpend, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
 import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, parseRate, shortVnd, viewingMonth } from "./money";
@@ -170,6 +170,37 @@ describe("số dư và thẻ", () => {
     const month = monthTotals(data.transactions, "2026-11");
     expect(month.income).toBe(30_000_000);
     expect(month.expense).toBe(8_000_000);
+  });
+
+  it("sao kê gộp hai sổ, có số dư chạy và bỏ chi dự kiến", () => {
+    let data = freshData();
+    data = must(saveAccount(data, { id: "a1", name: "Tài khoản chính", kind: "bank", openingText: "1000000", limitText: "" }));
+    data = must(saveTransaction(data, {
+      type: "t", amountText: "5tr", date: "2026-10-20", category: "Lương", sub: "", accountId: "a1", toAccountId: "", note: "tháng trước", scope: "family",
+    }));
+    data = must(saveSplitIncome(data, {
+      familyAmount: "20tr", personalAmount: "10tr", familyCategory: "Lương", personalCategory: "Lương",
+      accountId: "a1", date: "2026-11-05", note: "lương",
+    }));
+    data = must(saveTransaction(data, {
+      type: "x", amountText: "2tr", date: "2026-11-10", category: "Ăn uống", sub: "", accountId: "a1", toAccountId: "", note: "chợ", scope: "personal",
+    }));
+    data = must(saveTransaction(data, {
+      type: "x", amountText: "500k", date: "2026-11-20", category: "Ăn uống", sub: "", accountId: "a1", toAccountId: "", note: "sau này", scope: "family",
+    }));
+    const statement = accountStatement(data, "a1", "2026-11-01", "2026-11-24", "2026-11-15");
+    expect(statement).not.toBeNull();
+    expect(statement?.opening).toBe(6_000_000);
+    expect(statement?.lines).toHaveLength(3);
+    expect(statement?.lines.map((line) => line.scope)).toEqual(["family", "personal", "personal"]);
+    expect(statement?.totalIn).toBe(30_000_000);
+    expect(statement?.totalOut).toBe(2_000_000);
+    expect(statement?.closing).toBe(34_000_000);
+    expect(statement?.lines.at(-1)?.balance).toBe(34_000_000);
+    expect(statement?.planned).toEqual([
+      expect.objectContaining({ amount: 500_000, date: "2026-11-20" }),
+    ]);
+    expect(accountSnapshots(data, "2026-11-15").find((item) => item.account.id === "a1")?.available).toBe(34_000_000);
   });
 
   it("so sánh thu chi theo tháng, bỏ chuyển khoản và giữ tháng trống", () => {

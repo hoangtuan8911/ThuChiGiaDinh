@@ -90,6 +90,141 @@ export function accountSnapshots(data: AppData, today?: string): AccountSnapshot
   });
 }
 
+export type StatementFigure = "balance" | "available" | "debt";
+
+export interface StatementLine {
+  id: number;
+  date: string;
+  title: string;
+  scope: LedgerScope;
+  type: TxType;
+  inflow: number;
+  outflow: number;
+  balance: number;
+}
+
+export interface AccountStatement {
+  account: Account;
+  from: string;
+  to: string;
+  figure: StatementFigure;
+  opening: number;
+  closing: number;
+  totalIn: number;
+  totalOut: number;
+  lines: StatementLine[];
+  planned: { id: number; date: string; title: string; scope: LedgerScope; amount: number }[];
+}
+
+function statementFigureOf(account: Account): StatementFigure {
+  if (account.kind !== "cr") return "balance";
+  return account.limit && account.limit > 0 ? "available" : "debt";
+}
+
+/** Số đem đối chiếu sau khi đã cộng net vào tài khoản. */
+export function accountFigure(account: Account, net: number): number {
+  if (account.kind === "cr") {
+    const debt = account.opening - net;
+    if (!(account.limit && account.limit > 0)) return debt;
+    return account.limit - debt;
+  }
+  return account.opening + net;
+}
+
+function touchesAccount(tx: Transaction, accountId: string): boolean {
+  if (tx.type === "p") return tx.accountId === accountId || tx.toAccountId === accountId;
+  return tx.accountId === accountId;
+}
+
+function statementTitle(data: AppData, tx: Transaction, accountId: string): string {
+  if (tx.type === "p") {
+    const from = data.accounts.find((account) => account.id === tx.accountId)?.name ?? "?";
+    const to = data.accounts.find((account) => account.id === tx.toAccountId)?.name ?? "?";
+    const move = tx.accountId === accountId
+      ? tr(`Chuyển sang ${to}`, `Transfer to ${to}`)
+      : tr(`Nhận từ ${from}`, `From ${from}`);
+    return tx.note ? `${move} · ${tx.note}` : move;
+  }
+  const base = `${tx.category}${tx.sub ? ` › ${tx.sub}` : ""}`;
+  return tx.note ? `${base} · ${tx.note}` : base;
+}
+
+function statementDelta(tx: Transaction, accountId: string): { inflow: number; outflow: number; net: number } {
+  if (tx.type === "t") return { inflow: tx.amount, outflow: 0, net: tx.amount };
+  if (tx.type === "x") return { inflow: 0, outflow: tx.amount, net: -tx.amount };
+  if (tx.toAccountId === accountId && tx.accountId === accountId) return { inflow: 0, outflow: 0, net: 0 };
+  if (tx.toAccountId === accountId) return { inflow: tx.amount, outflow: 0, net: tx.amount };
+  return { inflow: 0, outflow: tx.amount, net: -tx.amount };
+}
+
+/** Sao kê kiểu ngân hàng cho một tài khoản, gộp cả hai sổ. */
+export function accountStatement(
+  data: AppData,
+  accountId: string,
+  from: string,
+  to: string,
+  today?: string,
+): AccountStatement | null {
+  if (!isIsoDate(from) || !isIsoDate(to) || from > to) return null;
+  const account = data.accounts.find((item) => item.id === accountId);
+  if (!account) return null;
+  const day = today ?? "9999-12-31";
+  const related = data.transactions
+    .filter((tx) => touchesAccount(tx, accountId))
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date) || orderOf(a) - orderOf(b) || a.id - b.id);
+
+  let net = 0;
+  for (const tx of related) {
+    if (tx.date >= from) break;
+    if (!booked(tx, day)) continue;
+    net += statementDelta(tx, accountId).net;
+  }
+
+  const figure = statementFigureOf(account);
+  const opening = accountFigure(account, net);
+  const lines: StatementLine[] = [];
+  const planned: AccountStatement["planned"] = [];
+  let totalIn = 0;
+  let totalOut = 0;
+
+  for (const tx of related) {
+    if (tx.date < from || tx.date > to) continue;
+    const title = statementTitle(data, tx, accountId);
+    if (!booked(tx, day)) {
+      planned.push({ id: tx.id, date: tx.date, title, scope: tx.scope, amount: tx.amount });
+      continue;
+    }
+    const delta = statementDelta(tx, accountId);
+    net += delta.net;
+    totalIn += delta.inflow;
+    totalOut += delta.outflow;
+    lines.push({
+      id: tx.id,
+      date: tx.date,
+      title,
+      scope: tx.scope,
+      type: tx.type,
+      inflow: delta.inflow,
+      outflow: delta.outflow,
+      balance: accountFigure(account, net),
+    });
+  }
+
+  return {
+    account,
+    from,
+    to,
+    figure,
+    opening,
+    closing: accountFigure(account, net),
+    totalIn,
+    totalOut,
+    lines,
+    planned,
+  };
+}
+
 /** Thẻ chưa có hạn mức thì đối chiếu theo dư nợ. Còn lại đối chiếu số dư, hoặc hạn mức khả dụng. */
 export function comparesDebt(snapshot: AccountSnapshot): boolean {
   return snapshot.account.kind === "cr" && !(snapshot.account.limit && snapshot.account.limit > 0);

@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
-import { reportScopeName, tr } from "./i18n";
-import { accountSnapshots, cashOutlook, categorySpend, isScheduledExpense, monthTotals, orderOf, planYearTotals, spanReport, txsInSpan, type CashMonth } from "./calc";
+import { reportScopeName, scopeName, tr } from "./i18n";
+import { accountSnapshots, cashOutlook, categorySpend, isScheduledExpense, monthTotals, orderOf, planYearTotals, spanReport, txsInSpan, type AccountStatement, type CashMonth } from "./calc";
 import { dateInLedgerMonth, formatDay, formatFullDay, formatVnd, monthLabel, monthRangeLabel, shiftMonth, shortVnd, todayISO } from "./money";
 import type { AppData, PlanTable, ReportScope, Transaction } from "./types";
 
@@ -1057,4 +1057,150 @@ function paintPlanChart(doc: jsPDF, rows: CashMonth[], title: string, margin: nu
     doc.text(tr("Thu dự kiến", "Planned income"), margin + 62, top + boxH - 4.2);
   }
   return top + boxH + 4;
+}
+
+function figureLabel(figure: AccountStatement["figure"]): string {
+  if (figure === "available") return tr("Khả dụng", "Available");
+  if (figure === "debt") return tr("Dư nợ", "Owed");
+  return tr("Số dư", "Balance");
+}
+
+/** Sao kê một tài khoản: đầu kỳ, từng dòng vào/ra, cuối kỳ. */
+export async function buildAccountStatementPdf(input: {
+  statement: AccountStatement;
+  fontBase64: string;
+}): Promise<Blob> {
+  const { statement } = input;
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  doc.addFileToVFS("Roboto-Regular.ttf", input.fontBase64);
+  doc.addFont("Roboto-Regular.ttf", "Roboto", "normal");
+  doc.setFont("Roboto", "normal");
+  const margin = 14;
+  const width = 182;
+  let y = 36;
+  let page = 1;
+  const label = figureLabel(statement.figure);
+
+  const footer = () => {
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(tr("Thu Chi Gia Đình  ·  Sao kê tài khoản", "Thu Chi Gia Đình  ·  Account statement"), margin, 290);
+    doc.text(tr(`Trang ${page}`, `Page ${page}`), 196, 290, { align: "right" });
+  };
+  const next = () => {
+    footer();
+    doc.addPage();
+    page += 1;
+    y = 16;
+    doc.setFont("Roboto", "normal");
+  };
+  const ensure = (height: number) => {
+    if (y + height > 278) next();
+  };
+
+  doc.setFillColor(...NAVY);
+  doc.rect(0, 0, 210, 28, "F");
+  doc.setFillColor(31, 111, 235);
+  doc.rect(0, 28, 210, 1.4, "F");
+  doc.setFontSize(16);
+  doc.setTextColor(255, 255, 255);
+  doc.text(tr("SAO KÊ TÀI KHOẢN", "ACCOUNT STATEMENT"), margin, 12);
+  doc.setFontSize(11);
+  doc.text(statement.account.name, margin, 20);
+  doc.setFontSize(9);
+  doc.setTextColor(226, 232, 240);
+  doc.text(`${formatFullDay(statement.from)} – ${formatFullDay(statement.to)}`, margin, 26);
+  doc.text(tr(`Ngày xuất ${formatFullDay(todayISO())}`, `Exported ${formatFullDay(todayISO())}`), 196, 26, { align: "right" });
+
+  const cards = [
+    { title: tr(`${label} đầu kỳ`, `Opening ${label.toLowerCase()}`), value: formatVnd(statement.opening), rgb: NAVY },
+    { title: tr("Tổng vào", "Total in"), value: formatVnd(statement.totalIn), rgb: GREEN },
+    { title: tr("Tổng ra", "Total out"), value: formatVnd(statement.totalOut), rgb: RED },
+    { title: tr(`${label} cuối kỳ`, `Closing ${label.toLowerCase()}`), value: formatVnd(statement.closing), rgb: statement.closing < 0 ? RED : GREEN },
+  ];
+  const cardW = (width - 9) / 4;
+  cards.forEach((card, index) => {
+    const x = margin + index * (cardW + 3);
+    doc.setFillColor(250, 251, 253);
+    doc.setDrawColor(...LINE);
+    doc.roundedRect(x, y, cardW, 16, 1.2, 1.2, "FD");
+    doc.setFontSize(7.5);
+    doc.setTextColor(...MUTED);
+    doc.text(card.title, x + 2.5, y + 5);
+    doc.setFontSize(9);
+    doc.setTextColor(card.rgb[0], card.rgb[1], card.rgb[2]);
+    doc.text(card.value, x + 2.5, y + 12);
+  });
+  y += 22;
+
+  doc.setFontSize(8);
+  doc.setTextColor(...MUTED);
+  doc.text(tr("Gộp cả sổ Gia đình và Cá nhân. Chi dự kiến chưa trừ thì không vào số dư chạy.", "Family and Personal combined. Planned expenses are not in the running balance."), margin, y);
+  y += 6;
+
+  const cols = [margin, margin + 22, margin + 92, margin + 112, margin + 138, margin + width];
+  const head = () => {
+    ensure(8);
+    doc.setFillColor(244, 247, 251);
+    doc.rect(margin, y, width, 7, "F");
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(tr("Ngày", "Date"), cols[0] + 1, y + 4.6);
+    doc.text(tr("Nội dung", "Detail"), cols[1] + 1, y + 4.6);
+    doc.text(tr("Sổ", "Ledger"), cols[2] + 1, y + 4.6);
+    doc.text(tr("Vào", "In"), cols[4] - 1, y + 4.6, { align: "right" });
+    doc.text(tr("Ra", "Out"), cols[5] - 28, y + 4.6, { align: "right" });
+    doc.text(label, cols[5] - 1, y + 4.6, { align: "right" });
+    y += 7;
+  };
+  head();
+
+  if (statement.lines.length === 0) {
+    ensure(8);
+    doc.setFontSize(9);
+    doc.setTextColor(...MUTED);
+    doc.text(tr("Không có giao dịch trong khoảng này.", "No entries in this range."), margin, y + 4);
+    y += 8;
+  }
+
+  for (const line of statement.lines) {
+    ensure(10);
+    doc.setDrawColor(...LINE);
+    doc.setLineWidth(0.2);
+    doc.line(margin, y + 9, margin + width, y + 9);
+    doc.setFontSize(8);
+    doc.setTextColor(...INK);
+    doc.text(formatDay(line.date), cols[0] + 1, y + 4);
+    const detail = doc.splitTextToSize(line.title, cols[2] - cols[1] - 2) as string[];
+    doc.text(detail[0] ?? "", cols[1] + 1, y + 4);
+    doc.setTextColor(...MUTED);
+    doc.text(scopeName(line.scope), cols[2] + 1, y + 4);
+    doc.setTextColor(...GREEN);
+    doc.text(line.inflow ? formatVnd(line.inflow) : "—", cols[4] - 1, y + 4, { align: "right" });
+    doc.setTextColor(...RED);
+    doc.text(line.outflow ? formatVnd(line.outflow) : "—", cols[5] - 28, y + 4, { align: "right" });
+    doc.setTextColor(...INK);
+    doc.text(formatVnd(line.balance), cols[5] - 1, y + 4, { align: "right" });
+    y += 9.4;
+  }
+
+  if (statement.planned.length > 0) {
+    ensure(12);
+    doc.setFontSize(10);
+    doc.setTextColor(...NAVY);
+    doc.text(tr("Chi dự kiến (chưa trừ tài khoản)", "Planned expenses (not charged yet)"), margin, y + 4);
+    y += 8;
+    for (const row of statement.planned) {
+      ensure(8);
+      doc.setFontSize(8);
+      doc.setTextColor(...INK);
+      doc.text(`${formatDay(row.date)} · ${row.title} · ${scopeName(row.scope)}`, margin, y + 4);
+      doc.setTextColor(...RED);
+      doc.text(formatVnd(row.amount), margin + width, y + 4, { align: "right" });
+      y += 7;
+    }
+  }
+
+  footer();
+  return doc.output("blob");
 }

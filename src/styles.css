@@ -232,8 +232,20 @@ main { padding: 0 12px; margin-top: -10px; }
 .grid.years .v { font-size: 13px; word-break: keep-all; }
 .gap { margin-top: 10px; }
 .c { background: var(--card); border-radius: 14px; padding: 12px; border: 1px solid var(--bd); }
+button.c {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.c:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
 .c small { color: var(--mu); display: block; }
 .c .v { font-size: 18px; font-weight: 700; margin-top: 2px; word-break: break-word; }
+.stmt-line { align-items: flex-start; gap: 8px; }
+.stmt-line .amt { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.stmt-line .bal { color: var(--tx); font-weight: 700; }
 .thu .v { color: var(--thu); }
 .chi .v { color: var(--chi); }
 .bad { background: var(--chi-bg); border-color: var(--chi); }

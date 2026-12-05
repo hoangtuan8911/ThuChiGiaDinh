@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import {
   accountSnapshots,
+  accountStatement,
   allCategories,
   backupAgeDays,
   categoryColor,
@@ -16,6 +17,7 @@ import {
   checkFigure,
   comparesDebt,
   reconcileMove,
+  type AccountStatement,
   type CashMonth,
   nextBuyDate,
   parseRepeat,
@@ -33,7 +35,7 @@ import {
 import { freshData } from "./defaults";
 import fontUrl from "./fonts/Roboto-Regular.ttf?url";
 import { getLang, reportScopeName, scopeName, setLang, tr, trCloud, useLang } from "./i18n";
-import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, shortVnd, todayISO, viewingMonth } from "./money";
+import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthBounds, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, shortVnd, todayISO, viewingMonth } from "./money";
 import {
   ADJUST_CATEGORY,
   addCategory,
@@ -89,7 +91,7 @@ function helpArticles(): { title: string; body: string }[] {
   { title: tr("Sửa, xóa, sắp xếp", "Edit, delete, reorder"), body: tr("Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm dòng không sửa. Bấm nút Sửa cạnh ▲ ▼, rồi Đồng ý, form mới mở. Lưu hoặc hủy xong thì form khóa lại. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước.", "This week’s entries show at once. Other weeks are one income and expense line; tap Show to open them. Tapping the row does not edit. Tap Edit beside ▲ ▼, then Yes, and the form opens. Saving or canceling locks the form again. ▲ ▼ swaps it with the next entry on the same day. Move to Personal or Family sends it to the other ledger, including old entries.") },
   { title: tr("Tìm khoản đã chi", "Find an expense"), body: tr("Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng rồi Đồng ý thì mới mở ra sửa.", "Tap Find under Entries, or open the menu and choose Find an expense. Type the amount to see if it was recorded. Pick Family, Personal, or Both. Tap a row and confirm before it opens for editing.") },
   { title: tr("Chuyển tháng", "Change month"), body: tr("Nút ◀ ▶ đổi tháng đang xem. Cả sổ Gia đình và Cá nhân tính một tháng từ ngày 25 tháng trước đến ngày 24. Lương về sớm vào ngày 23 hoặc 24 vẫn tính vào tháng mới, không rơi xuống tháng trước. Từ ngày 25 thì đang ở tháng kế. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng.", "◀ ▶ changes the month. Both ledgers run from the 25th of the previous month through the 24th. Pay on the 23rd or 24th still counts in the new month. From the 25th you are in the next month. Balances are up to today and do not follow the month.") },
-  { title: tr("Tổng thu chi và số dư", "Totals and balances"), body: tr("Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ. Trong Số dư, mục Đối soát hiện số sổ và hạn mức khả dụng của thẻ. Nhập số thật. Số thật ít hơn thì ghi chi vào một danh mục, hoặc chuyển sang tài khoản khác. Số thật nhiều hơn thì ghi thu, hoặc chuyển từ tài khoản khác vào. Phần lệch là cả một khoản, không tách từng món đã quên.", "Open the menu and choose Income and expense or Balances. Totals follow the month and ledger you are viewing. Balances are up to today and shared. Under Balances, Reconcile shows the book figure and the card’s available limit. Type the real figure. If it is lower, record an expense or a transfer out. If it is higher, record income or a transfer in. The gap is one entry, not each forgotten item.") },
+  { title: tr("Tổng thu chi và số dư", "Totals and balances"), body: tr("Mở Menu rồi chọn Tổng thu chi hoặc Số dư tài khoản. Tổng thu chi theo tháng đang xem và sổ đang chọn. Số dư tài khoản là số đến hiện tại, dùng chung cho cả hai sổ. Bấm một tài khoản để xem sao kê kiểu ngân hàng: đầu kỳ, từng dòng vào/ra của cả hai sổ, cuối kỳ, và Xuất PDF. Trong Số dư, mục Đối soát hiện số sổ và hạn mức khả dụng của thẻ. Nhập số thật. Số thật ít hơn thì ghi chi vào một danh mục, hoặc chuyển sang tài khoản khác. Số thật nhiều hơn thì ghi thu, hoặc chuyển từ tài khoản khác vào. Phần lệch là cả một khoản, không tách từng món đã quên.", "Open the menu and choose Income and expense or Balances. Totals follow the month and ledger you are viewing. Balances are up to today and shared. Tap an account for a bank-style statement: opening balance, each in/out line from both ledgers, closing balance, and Export PDF. Under Balances, Reconcile shows the book figure and the card’s available limit. Type the real figure. If it is lower, record an expense or a transfer out. If it is higher, record income or a transfer in. The gap is one entry, not each forgotten item.") },
   { title: tr("Danh mục", "Categories"), body: tr("Mỗi sổ có danh mục riêng. Thêm, đổi tên, đổi màu, xóa danh mục cha và danh mục con của sổ đang chọn. Đổi tên cập nhật giao dịch cũ và ngân sách của sổ đó. Xóa danh mục không xóa giao dịch cũ.", "Each ledger has its own categories. Add, rename, recolor or delete parent and child categories for the ledger you are viewing. Renaming updates old entries and that ledger’s budget. Deleting a category does not delete old entries.") },
   { title: tr("Tài khoản", "Accounts"), body: tr("Ngân hàng, ví điện tử, tiền mặt, thẻ tín dụng và tiết kiệm. Thẻ nhập dư nợ ban đầu và hạn mức. Khả dụng = hạn mức − dư nợ, không cộng vào số dư các tài khoản khác. Tiết kiệm để số dư ban đầu bằng 0, tiền vào bằng chuyển khoản. Tài khoản đã có giao dịch thì không xóa được.", "Bank, e-wallet, cash, credit card and savings. A card has an opening balance owed and a limit. Available = limit − owed, and is not added to the other balances. Leave a savings opening balance at 0; money goes in by transfer. An account with entries cannot be deleted.") },
   { title: tr("Chuyển khoản", "Transfers"), body: tr("Dùng để trả thẻ hoặc chuyển giữa các tài khoản. Không tính là thu hay chi. Chuyển vào tiết kiệm thì chọn kì hạn, lãi suất mỗi năm, và lãi nhập gốc hay trả về tài khoản khác. App tự chia lãi suất cho 12 tháng. Sau ngày đáo hạn, mở app là lãi được ghi và sổ tự đáo hạn. Đúng ngày đáo hạn thì chưa tự ghi, để còn tất toán. Rút sớm thì vào Số dư, bấm Tất toán, nhập tài khoản nhận và số lãi ngân hàng báo.", "Use this to pay a card or move money between accounts. It is not income or expense. A transfer into savings needs a term, a yearly rate, and whether interest compounds or pays out to another account. The app splits the rate across 12 months. After the due date, opening the app posts the interest and closes the term. On the due date itself it waits, so you can still settle early. To withdraw early, open Balances, tap Settle, and enter the account and the interest the bank reported.") },
@@ -122,6 +124,7 @@ type Dialog =
   | { kind: "plans" }
   | { kind: "totals" }
   | { kind: "balances" }
+  | { kind: "statement"; accountId: string }
   | { kind: "source" }
   | { kind: "cloud" }
   | { kind: "cloud-pick"; remote: AppData; updatedAt: string };
@@ -712,6 +715,17 @@ export function App() {
       const table = activePlanTable(dataRef.current);
       const blob = await buildPlanPdf({ table, scope: picked, from: month, years, fontBase64: font });
       await sharePdf(blob, `dong-tien-${picked}-${month}-${years}nam.pdf`);
+    } catch {
+      push({ kind: "msg", text: tr("Không xuất được PDF.", "Could not export the PDF.") });
+    }
+  }
+
+  async function exportStatement(statement: AccountStatement) {
+    try {
+      const { buildAccountStatementPdf } = await import("./pdf");
+      const font = await loadFont();
+      const blob = await buildAccountStatementPdf({ statement, fontBase64: font });
+      await sharePdf(blob, `sao-ke-${statement.account.id}-${statement.from}-${statement.to}.pdf`);
     } catch {
       push({ kind: "msg", text: tr("Không xuất được PDF.", "Could not export the PDF.") });
     }
@@ -1347,23 +1361,38 @@ export function App() {
           {dialog.kind === "balances" && (
             <>
               <h3>{tr("Số dư tài khoản", "Balances")}</h3>
-              <small className="hint">{tr("Số đến hiện tại, dùng chung cho cả hai sổ.", "Balance as of today, shared by both ledgers.")}</small>
+              <small className="hint">{tr("Số đến hiện tại, dùng chung cho cả hai sổ. Bấm một tài khoản để xem sao kê.", "Balance as of today, shared by both ledgers. Tap an account for its statement.")}</small>
               {snapshots.length === 0 && <p>{tr("Chưa có tài khoản.", "No accounts yet.")}</p>}
               <div className="grid">
                 {snapshots.map((snapshot) => (
-                  <div key={snapshot.account.id} className={`c ${toneClass(snapshot.tone)}`}>
+                  <button
+                    type="button"
+                    key={snapshot.account.id}
+                    className={`c ${toneClass(snapshot.tone)}`}
+                    onClick={() => push({ kind: "statement", accountId: snapshot.account.id })}
+                  >
                     <small>{KIND_ICON[snapshot.account.kind]} {snapshot.account.name}{snapshot.account.kind === "cr" ? tr(" · khả dụng", " · available") : ""}</small>
                     <div className="v">{primaryText(snapshot)}</div>
                     {snapshot.debt !== null && (
                       <small>{tr("Dư nợ", "Owed")} {formatVnd(snapshot.debt)}{snapshot.account.limit ? ` / ${formatVnd(snapshot.account.limit)}` : ""}</small>
                     )}
-                  </div>
+                    <small className="hint">{tr("Sao kê ›", "Statement ›")}</small>
+                  </button>
                 ))}
               </div>
               <ReconcilePanel data={data} scope={scope} onCommit={commit} onError={(text) => push({ kind: "msg", text })} />
               <SavingsPanel data={data} onCommit={commit} onError={(text) => push({ kind: "msg", text })} />
               <div className="btns"><button type="button" className="b1" onClick={pop}>{tr("Đóng", "Close")}</button></div>
             </>
+          )}
+          {dialog.kind === "statement" && (
+            <StatementSheet
+              data={data}
+              accountId={dialog.accountId}
+              month={month}
+              onClose={pop}
+              onExport={(statement) => void exportStatement(statement)}
+            />
           )}
           {dialog.kind === "help" && (
             <>
@@ -2295,6 +2324,95 @@ function depositTerm(data: AppData, tx: Transaction): string {
   return tr(
     ` · ${item.months} tháng · ${formatRate(item.rate)}${item.closed ? " · đã tất toán" : ""}`,
     ` · ${item.months} months · ${formatRate(item.rate)}${item.closed ? " · settled" : ""}`,
+  );
+}
+
+function figureCaption(figure: AccountStatement["figure"]): string {
+  if (figure === "available") return tr("Khả dụng", "Available");
+  if (figure === "debt") return tr("Dư nợ", "Owed");
+  return tr("Số dư", "Balance");
+}
+
+function StatementSheet({ data, accountId, month, onClose, onExport }: {
+  data: AppData;
+  accountId: string;
+  month: string;
+  onClose: () => void;
+  onExport: (statement: AccountStatement) => void;
+}) {
+  useLang();
+  const bounds = monthBounds(month) ?? { start: `${month}-01`, end: todayISO() };
+  const [from, setFrom] = useState(bounds.start);
+  const [to, setTo] = useState(bounds.end);
+  const statement = accountStatement(data, accountId, from, to, todayISO());
+  const account = data.accounts.find((item) => item.id === accountId);
+  if (!account || !statement) {
+    return (
+      <>
+        <h3>{tr("Sao kê tài khoản", "Account statement")}</h3>
+        <p className="hint">{tr("Không đọc được tài khoản hoặc khoảng ngày.", "Could not read the account or date range.")}</p>
+        <div className="btns"><button type="button" className="b1" onClick={onClose}>{tr("Đóng", "Close")}</button></div>
+      </>
+    );
+  }
+  const label = figureCaption(statement.figure);
+  return (
+    <>
+      <h3>{tr("Sao kê", "Statement")} · {KIND_ICON[account.kind]} {account.name}</h3>
+      <small className="hint">{tr("Gộp cả Gia đình và Cá nhân để đối chiếu tài khoản thật. Chi dự kiến chưa trừ thì không vào số dư chạy.", "Family and Personal combined, for matching the real account. Planned expenses are not in the running balance.")}</small>
+      <div className="g2">
+        <div>
+          <label htmlFor="stmt-from">{tr("Từ ngày", "From")}</label>
+          <input id="stmt-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="stmt-to">{tr("Đến ngày", "To")}</label>
+          <input id="stmt-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+        </div>
+      </div>
+      <div className="grid">
+        <div className="c"><small>{label} {tr("đầu kỳ", "opening")}</small><div className="v">{formatVnd(statement.opening)}</div></div>
+        <div className="c"><small>{label} {tr("cuối kỳ", "closing")}</small><div className={`v ${statement.closing < 0 ? "bad" : ""}`}>{formatVnd(statement.closing)}</div></div>
+        <div className="c thu"><small>{tr("Tổng vào", "Total in")}</small><div className="v">{formatVnd(statement.totalIn)}</div></div>
+        <div className="c chi"><small>{tr("Tổng ra", "Total out")}</small><div className="v">{formatVnd(statement.totalOut)}</div></div>
+      </div>
+      <div className="list gap">
+        {statement.lines.length === 0 && <div className="empty">{tr("Không có giao dịch trong khoảng này.", "No entries in this range.")}</div>}
+        {statement.lines.map((line) => (
+          <div key={line.id} className="row stmt-line">
+            <div className="l">
+              <b>{line.title}</b>
+              <small>{formatFullDay(line.date)} · {scopeName(line.scope)}</small>
+            </div>
+            <span className="amt">
+              {line.inflow > 0 && <span className="t">+{formatVnd(line.inflow)}</span>}
+              {line.outflow > 0 && <span className="x">−{formatVnd(line.outflow)}</span>}
+              <small className="bal">{label} {formatVnd(line.balance)}</small>
+            </span>
+          </div>
+        ))}
+      </div>
+      {statement.planned.length > 0 && (
+        <>
+          <h4>{tr("Chi dự kiến (chưa trừ tài khoản)", "Planned expenses (not charged yet)")}</h4>
+          <div className="list">
+            {statement.planned.map((row) => (
+              <div key={row.id} className="row">
+                <div className="l">
+                  <b>{row.title}</b>
+                  <small>{formatFullDay(row.date)} · {scopeName(row.scope)}</small>
+                </div>
+                <span className="amt ahead">{tr("dự kiến", "planned")} {formatVnd(row.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="btns">
+        <button type="button" className="b2" onClick={() => onExport(statement)}>{tr("Xuất PDF", "Export PDF")}</button>
+        <button type="button" className="b1" onClick={onClose}>{tr("Đóng", "Close")}</button>
+      </div>
+    </>
   );
 }
 
