@@ -211,6 +211,10 @@ export function accountStatement(
     });
   }
 
+  // Hiển thị / PDF: mới → cũ; số dư trên mỗi dòng vẫn là số dư sau giao dịch đó.
+  lines.reverse();
+  planned.reverse();
+
   return {
     account,
     from,
@@ -223,6 +227,20 @@ export function accountStatement(
     lines,
     planned,
   };
+}
+
+export type StatementLookback = "1w" | "2w" | "3w" | "1m";
+
+/** Khoảng sao kê lùi từ hôm nay: 1/2/3 tuần hoặc 1 tháng (30 ngày). */
+export function statementLookback(today: string, preset: StatementLookback): { from: string; to: string } {
+  const span = preset === "1w" ? 6 : preset === "2w" ? 13 : preset === "3w" ? 20 : 29;
+  return { from: addDays(today, -span), to: today };
+}
+
+/** Tên file PDF: Sao ke <tài khoản> <yyyy-mm-dd>.pdf (ngày xuất). */
+export function statementPdfFilename(accountName: string, exportDate: string): string {
+  const safe = accountName.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() || "tai khoan";
+  return `Sao ke ${safe} ${exportDate}.pdf`;
 }
 
 /** Thẻ chưa có hạn mức thì đối chiếu theo dư nợ. Còn lại đối chiếu số dư, hoặc hạn mức khả dụng. */

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "r
 import {
   accountSnapshots,
   accountStatement,
+  statementLookback,
+  statementPdfFilename,
+  type StatementLookback,
   allCategories,
   backupAgeDays,
   categoryColor,
@@ -725,7 +728,7 @@ export function App() {
       const { buildAccountStatementPdf } = await import("./pdf");
       const font = await loadFont();
       const blob = await buildAccountStatementPdf({ statement, fontBase64: font });
-      await sharePdf(blob, `sao-ke-${statement.account.id}-${statement.from}-${statement.to}.pdf`);
+      await sharePdf(blob, statementPdfFilename(statement.account.name, todayISO()));
     } catch {
       push({ kind: "msg", text: tr("Không xuất được PDF.", "Could not export the PDF.") });
     }
@@ -2333,6 +2336,15 @@ function figureCaption(figure: AccountStatement["figure"]): string {
   return tr("Số dư", "Balance");
 }
 
+const STATEMENT_LOOKBACKS: StatementLookback[] = ["1w", "2w", "3w", "1m"];
+
+function statementLookbackLabel(preset: StatementLookback): string {
+  if (preset === "1w") return tr("1 tuần", "1 week");
+  if (preset === "2w") return tr("2 tuần", "2 weeks");
+  if (preset === "3w") return tr("3 tuần", "3 weeks");
+  return tr("1 tháng", "1 month");
+}
+
 function StatementSheet({ data, accountId, month, onClose, onExport }: {
   data: AppData;
   accountId: string;
@@ -2341,11 +2353,21 @@ function StatementSheet({ data, accountId, month, onClose, onExport }: {
   onExport: (statement: AccountStatement) => void;
 }) {
   useLang();
-  const bounds = monthBounds(month) ?? { start: `${month}-01`, end: todayISO() };
+  const today = todayISO();
+  const bounds = monthBounds(month) ?? { start: `${month}-01`, end: today };
   const [from, setFrom] = useState(bounds.start);
   const [to, setTo] = useState(bounds.end);
-  const statement = accountStatement(data, accountId, from, to, todayISO());
+  const [lookback, setLookback] = useState<StatementLookback | "custom">("custom");
+  const statement = accountStatement(data, accountId, from, to, today);
   const account = data.accounts.find((item) => item.id === accountId);
+
+  function applyLookback(preset: StatementLookback) {
+    const range = statementLookback(today, preset);
+    setLookback(preset);
+    setFrom(range.from);
+    setTo(range.to);
+  }
+
   if (!account || !statement) {
     return (
       <>
@@ -2359,15 +2381,43 @@ function StatementSheet({ data, accountId, month, onClose, onExport }: {
   return (
     <>
       <h3>{tr("Sao kê", "Statement")} · {KIND_ICON[account.kind]} {account.name}</h3>
-      <small className="hint">{tr("Gộp cả Gia đình và Cá nhân để đối chiếu tài khoản thật. Chi dự kiến chưa trừ thì không vào số dư chạy.", "Family and Personal combined, for matching the real account. Planned expenses are not in the running balance.")}</small>
+      <small className="hint">{tr("Gộp cả Gia đình và Cá nhân để đối chiếu tài khoản thật. Chi dự kiến chưa trừ thì không vào số dư chạy. Dòng mới nhất ở trên.", "Family and Personal combined, for matching the real account. Planned expenses are not in the running balance. Newest lines first.")}</small>
+      <div className="presets" role="group" aria-label={tr("Khoảng sao kê", "Statement range")}>
+        {STATEMENT_LOOKBACKS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            className={lookback === preset ? "on" : ""}
+            onClick={() => applyLookback(preset)}
+          >
+            {statementLookbackLabel(preset)}
+          </button>
+        ))}
+      </div>
       <div className="g2">
         <div>
           <label htmlFor="stmt-from">{tr("Từ ngày", "From")}</label>
-          <input id="stmt-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+          <input
+            id="stmt-from"
+            type="date"
+            value={from}
+            onChange={(event) => {
+              setLookback("custom");
+              setFrom(event.target.value);
+            }}
+          />
         </div>
         <div>
           <label htmlFor="stmt-to">{tr("Đến ngày", "To")}</label>
-          <input id="stmt-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+          <input
+            id="stmt-to"
+            type="date"
+            value={to}
+            onChange={(event) => {
+              setLookback("custom");
+              setTo(event.target.value);
+            }}
+          />
         </div>
       </div>
       <div className="grid">

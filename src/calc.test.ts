@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, accountStatement, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, reconcileMove, savingsInterest, scheduledSpend, screenOrder, searchExpenses, spanReport, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, accountStatement, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, reconcileMove, savingsInterest, scheduledSpend, screenOrder, searchExpenses, spanReport, statementLookback, statementPdfFilename, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
 import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, parseRate, shortVnd, viewingMonth } from "./money";
@@ -192,15 +192,22 @@ describe("số dư và thẻ", () => {
     expect(statement).not.toBeNull();
     expect(statement?.opening).toBe(6_000_000);
     expect(statement?.lines).toHaveLength(3);
-    expect(statement?.lines.map((line) => line.scope)).toEqual(["family", "personal", "personal"]);
+    expect(statement?.lines.map((line) => line.scope)).toEqual(["personal", "personal", "family"]);
     expect(statement?.totalIn).toBe(30_000_000);
     expect(statement?.totalOut).toBe(2_000_000);
     expect(statement?.closing).toBe(34_000_000);
-    expect(statement?.lines.at(-1)?.balance).toBe(34_000_000);
+    expect(statement?.lines[0]?.balance).toBe(34_000_000);
+    expect(statement?.lines.map((line) => line.date)).toEqual(["2026-11-10", "2026-11-05", "2026-11-05"]);
     expect(statement?.planned).toEqual([
       expect.objectContaining({ amount: 500_000, date: "2026-11-20" }),
     ]);
     expect(accountSnapshots(data, "2026-11-15").find((item) => item.account.id === "a1")?.available).toBe(34_000_000);
+    expect(statementLookback("2026-12-05", "1w")).toEqual({ from: "2026-11-29", to: "2026-12-05" });
+    expect(statementLookback("2026-12-05", "2w")).toEqual({ from: "2026-11-22", to: "2026-12-05" });
+    expect(statementLookback("2026-12-05", "3w")).toEqual({ from: "2026-11-15", to: "2026-12-05" });
+    expect(statementLookback("2026-12-05", "1m")).toEqual({ from: "2026-11-06", to: "2026-12-05" });
+    expect(statementPdfFilename("Tài khoản chính", "2026-12-05")).toBe("Sao ke Tài khoản chính 2026-12-05.pdf");
+    expect(statementPdfFilename('A/B:C*', "2026-12-05")).toBe("Sao ke A B C 2026-12-05.pdf");
   });
 
   it("so sánh thu chi theo tháng, bỏ chuyển khoản và giữ tháng trống", () => {
