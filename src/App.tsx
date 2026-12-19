@@ -102,7 +102,7 @@ function helpArticles(): { title: string; body: string }[] {
   { title: tr("Cảnh báo màu", "Color warnings"), body: tr("Chi/Thu từ 90% tô cam, trên 100% tô đỏ. Còn lại âm và số dư âm có dấu ⚠. Thẻ còn dưới 20% hạn mức thì cam, âm thì đỏ.", "Expense over income turns amber from 90% and red over 100%. A negative remainder or balance shows ⚠. A card under 20% of its limit is amber, and red if it goes negative.") },
   { title: tr("Báo cáo", "Reports"), body: tr("Mở Menu rồi chọn Báo cáo. Chọn sổ Gia đình, Cá nhân, hoặc Tổng để xem cả hai sổ cộng lại. Theo tháng vẽ thu chi từng ngày. Theo khoảng vẽ từng tháng. Theo ngày chọn từ một ngày đến một ngày và cộng đúng khoảng đó. Bấm Xuất PDF để in báo cáo đang xem. Chuyển khoản không tính.", "Open the menu and choose Reports. Pick Family, Personal, or Combined. By month draws each day. By range draws each month. By date adds up exactly the dates you pick. Export PDF prints the report you are viewing. Transfers are not counted.") },
   { title: tr("Khoản sẽ chi", "Planned spending"), body: tr("Mở Menu, chọn Khoản sẽ chi. Ghi khoản hằng tháng, hoặc sau một số tháng hay một số năm, tối đa 5 năm. Chọn tháng bắt đầu để khoản không rơi vào tháng khác. Nhập thu dự kiến để thấy tháng nào chi nhiều và tháng nào chi vượt thu. Biểu đồ cột và đường nối cho thấy số chi từng tháng, để nhìn mức tăng giảm. Xuất PDF cũng vẽ biểu đồ đó, kèm số tiền từng tháng. Lưu được nhiều bảng, mở lại để sửa. Chưa ghi vào sổ và chưa trừ số dư. Khác với Sẽ mua lại trên từng khoản chi.", "Open the menu and choose Planned spending. Record a monthly item, or one every few months or years, up to 5 years. Pick the start month so it lands in the right month. Enter planned income to see heavy months and months over income. The columns and the line show each month’s expense. The PDF draws the same chart with the amounts. You can keep several tables. Nothing is posted and nothing is taken from the balance. This is separate from Buy again on a single expense.") },
-  { title: tr("Xuất PDF", "Export PDF"), body: tr("Trong Báo cáo bấm Xuất PDF để in phần đang xem. Menu vẫn có Xuất PDF: chọn sổ, có in số dư hay không, in tháng đang xem hoặc thêm các tháng trước (tối đa 6). Biểu đồ cột của bản đó vẫn là 12 tháng, nét đứt là chi trung bình.", "In Reports, Export PDF prints what you are viewing. The menu also has Export PDF: pick the ledger, whether to include balances, and this month or up to 6 earlier months. That chart is still 12 months, and the dashed line is average expense.") },
+  { title: tr("Xuất PDF", "Export PDF"), body: tr("Trong Báo cáo bấm Xuất PDF để in phần đang xem. Menu vẫn có Xuất PDF: chọn sổ, Thu + Chi hoặc Chỉ chi, có in số dư hay không, in tháng đang xem hoặc thêm các tháng trước (tối đa 6). Biểu đồ cột của bản đó vẫn là 12 tháng, nét đứt là chi trung bình.", "In Reports, Export PDF prints what you are viewing. The menu also has Export PDF: pick the ledger, In + Out or Expenses only, whether to include balances, and this month or up to 6 earlier months. That chart is still 12 months, and the dashed line is average expense.") },
   { title: tr("Dữ liệu trên Supabase", "Data on Supabase"), body: tr("Sổ được lưu trên Supabase. Icon mây ở đầu trang: mây gạch chéo là mất kết nối, mây thường là đang nối. Dòng chữ bên cạnh cho biết lần đồng bộ gần nhất. Mất mạng thì máy vẫn giữ sổ và đẩy lên khi có mạng lại. Mở Menu rồi chọn Mây để đăng nhập. Cùng email trên điện thoại khác thì dùng chung một sổ.", "The ledger is stored on Supabase. The cloud icon in the header is crossed out when disconnected and plain when connected. The line beside it is the last sync. Offline, the device keeps the book and sends it when the network returns. Open the menu and choose Cloud to sign in. The same email on another phone shares this book.") },
   { title: tr("Dữ liệu nằm trên máy này", "Data stays on this device"), body: tr("Khi chưa đăng nhập Mây, app không gửi số liệu đi đâu. Vẫn có thể mở Menu, chọn Sao lưu ra file JSON rồi Khôi phục trên máy kia.", "Until you sign in to the cloud, the app sends nothing away. You can still open the menu, back up a JSON file, and restore it on the other device.") },
   { title: tr("Xóa toàn bộ dữ liệu", "Delete all data"), body: tr("Mở Menu, chọn Xóa toàn bộ dữ liệu để xóa hết giao dịch, danh mục, tài khoản và ngân sách, bắt đầu nhập lại từ đầu. Bản đang dùng vẫn được giữ để Hoàn tác nếu bấm nhầm. Nếu đang đăng nhập Mây, sổ trên mây cũng bị xóa theo. Nên Sao lưu trước khi xóa.", "Open the menu and choose Delete all data to clear entries, categories, accounts and budgets and start over. The current copy is kept so you can undo. If you are signed in to the cloud, that copy is deleted too. Back up first.") },
@@ -671,15 +671,23 @@ export function App() {
     });
   }
 
-  async function exportPdf(includeBalances: boolean, picked: ReportScope, span: number) {
+  async function exportPdf(includeBalances: boolean, picked: ReportScope, span: number, expenseOnly: boolean) {
     pop();
     try {
       const { buildPdf } = await import("./pdf");
       const font = await loadFont();
       const count = Math.min(6, Math.max(1, Math.round(span) || 1));
-      const blob = await buildPdf(dataRef.current, month, font, { includeBalances, scope: picked, span: count, today: todayISO(), lang: getLang() });
+      const blob = await buildPdf(dataRef.current, month, font, {
+        includeBalances,
+        scope: picked,
+        span: count,
+        today: todayISO(),
+        lang: getLang(),
+        expenseOnly,
+      });
       const range = count > 1 ? `${shiftMonth(month, 1 - count)}-${month}` : month;
-      await sharePdf(blob, pdfName(picked, range));
+      const name = pdfName(picked, range);
+      await sharePdf(blob, expenseOnly ? name.replace(/\.pdf$/, "-chi.pdf") : name);
     } catch {
       push({ kind: "msg", text: tr("Không xuất được PDF.", "Could not export the PDF.") });
     }
@@ -1334,7 +1342,7 @@ export function App() {
             />
           )}
           {dialog.kind === "report" && <ReportSheet transactions={data.transactions} endMonth={month} today={todayISO()} initialScope={scope} onClose={pop} onExport={(request) => void exportReport(request)} />}
-          {dialog.kind === "pdf" && <PdfSheet month={month} initialScope={scope} onClose={pop} onExport={(includeBalances, picked, span) => void exportPdf(includeBalances, picked, span)} />}
+          {dialog.kind === "pdf" && <PdfSheet month={month} initialScope={scope} onClose={pop} onExport={(includeBalances, picked, span, expenseOnly) => void exportPdf(includeBalances, picked, span, expenseOnly)} />}
           {dialog.kind === "find" && <FindSheet data={data} onClose={pop} onOpen={openFound} />}
           {dialog.kind === "plans" && (
             <PlanSheet
@@ -2196,9 +2204,15 @@ function CloudSheet({ email, onClose, onSignedIn, onSignedOut }: { email: string
   );
 }
 
-function PdfSheet({ month, initialScope, onClose, onExport }: { month: string; initialScope: LedgerScope; onClose: () => void; onExport: (includeBalances: boolean, scope: ReportScope, span: number) => void }) {
+function PdfSheet({ month, initialScope, onClose, onExport }: {
+  month: string;
+  initialScope: LedgerScope;
+  onClose: () => void;
+  onExport: (includeBalances: boolean, scope: ReportScope, span: number, expenseOnly: boolean) => void;
+}) {
   const [picked, setPicked] = useState<ReportScope>(initialScope);
   const [balances, setBalances] = useState(false);
+  const [expenseOnly, setExpenseOnly] = useState(false);
   const [many, setMany] = useState(false);
   const [count, setCount] = useState("3");
   const span = many ? pdfSpan(count) : 1;
@@ -2211,6 +2225,11 @@ function PdfSheet({ month, initialScope, onClose, onExport }: { month: string; i
         <button type="button" className={picked === "family" ? "on p" : ""} onClick={() => setPicked("family")}>{reportScopeName("family")}</button>
         <button type="button" className={picked === "personal" ? "on p" : ""} onClick={() => setPicked("personal")}>{reportScopeName("personal")}</button>
         <button type="button" className={picked === "all" ? "on p" : ""} onClick={() => setPicked("all")}>{reportScopeName("all")}</button>
+      </div>
+      <small className="hint">{tr("Nội dung", "Content")}</small>
+      <div className="seg">
+        <button type="button" className={expenseOnly ? "" : "on p"} onClick={() => setExpenseOnly(false)}>{tr("Thu + Chi", "In + Out")}</button>
+        <button type="button" className={expenseOnly ? "on p" : ""} onClick={() => setExpenseOnly(true)}>{tr("Chỉ chi", "Expenses only")}</button>
       </div>
       <small className="hint">{tr("Chi tiết chi tiêu", "Spending detail")}</small>
       <div className="seg">
@@ -2246,7 +2265,7 @@ function PdfSheet({ month, initialScope, onClose, onExport }: { month: string; i
       </div>
       <div className="btns">
         <button type="button" className="b2" onClick={onClose}>{tr("Hủy", "Cancel")}</button>
-        <button type="button" className="b1" onClick={() => onExport(balances, picked, span)}>{tr("Xuất", "Export")}</button>
+        <button type="button" className="b1" onClick={() => onExport(balances, picked, span, expenseOnly)}>{tr("Xuất", "Export")}</button>
       </div>
     </>
   );

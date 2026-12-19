@@ -78,6 +78,9 @@ describe("pdf", () => {
       expect(text).toContain("Roboto");
       expect(text).not.toContain("/DCTDecode");
     }
+    const expenseOnly = await (await buildPdf(data, "2026-11", font, { includeBalances: false, expenseOnly: true })).text();
+    expect(expenseOnly.startsWith("%PDF")).toBe(true);
+    expect(expenseOnly).toContain("Roboto");
   });
 
   it("xem Tổng gộp thu chi cả hai sổ", () => {

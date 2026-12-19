@@ -84,6 +84,8 @@ export interface PdfOptions {
   /** Chi sau ngày này chưa tính vào tổng và số dư. */
   today?: string;
   lang?: "vi" | "en";
+  /** Chỉ in chi, bỏ thu ở tổng hợp, biểu đồ và chi tiết ngày. */
+  expenseOnly?: boolean;
 }
 
 const DETAIL_MAX = 6;
@@ -195,6 +197,7 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     ? buildDateReport(data, options.dates.from, options.dates.to, scope, options.today)
     : buildMonthReport(data, month, scope, options.span ?? 1, options.spanMax ?? DETAIL_MAX, options.today);
   if (!report) throw new Error("khoảng ngày không hợp lệ");
+  const expenseOnly = options.expenseOnly === true;
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   doc.addFileToVFS("Roboto-Regular.ttf", fontBase64);
   doc.addFont("Roboto-Regular.ttf", "Roboto", "normal");
@@ -265,26 +268,31 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     doc.setLineWidth(0.3);
     doc.roundedRect(margin, top, contentWidth, boxH, 1.6, 1.6, "FD");
     useFont(8);
-    doc.setFillColor(...GREEN);
-    doc.rect(margin + 5, top + 4.2, 2.4, 2.4, "F");
-    doc.setTextColor(...INK);
-    doc.text(tx("Thu", "In"), margin + 9, top + 6.3);
+    let legendX = margin + 5;
+    if (!expenseOnly) {
+      doc.setFillColor(...GREEN);
+      doc.rect(legendX, top + 4.2, 2.4, 2.4, "F");
+      doc.setTextColor(...INK);
+      doc.text(tx("Thu", "In"), legendX + 4, top + 6.3);
+      legendX += 17;
+    }
     doc.setFillColor(...RED);
-    doc.rect(margin + 22, top + 4.2, 2.4, 2.4, "F");
-    doc.text(tx("Chi", "Out"), margin + 26, top + 6.3);
+    doc.rect(legendX, top + 4.2, 2.4, 2.4, "F");
+    doc.text(tx("Chi", "Out"), legendX + 4, top + 6.3);
+    legendX += 17;
     doc.setDrawColor(71, 85, 105);
     doc.setLineWidth(0.45);
     doc.setLineDashPattern([1.1, 0.8], 0);
-    doc.line(margin + 40, top + 5.4, margin + 48, top + 5.4);
+    doc.line(legendX, top + 5.4, legendX + 8, top + 5.4);
     doc.setLineDashPattern([], 0);
     doc.setTextColor(...INK);
-    doc.text(tx("Chi TB", "Avg"), margin + 50, top + 6.3);
+    doc.text(tx("Chi TB", "Avg"), legendX + 10, top + 6.3);
+    legendX += 28;
     doc.setDrawColor(15, 118, 110);
-    doc.setLineDashPattern([], 0);
     doc.setLineWidth(0.7);
-    doc.line(margin + 68, top + 5.4, margin + 76, top + 5.4);
+    doc.line(legendX, top + 5.4, legendX + 8, top + 5.4);
     doc.setTextColor(...INK);
-    doc.text(tx("Đường chi", "Trend"), margin + 78, top + 6.3);
+    doc.text(tx("Đường chi", "Trend"), legendX + 10, top + 6.3);
 
     const plotLeft = margin + 16;
     const plotRight = margin + contentWidth - 4;
@@ -292,7 +300,7 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     const plotBottom = top + 48;
     const plotW = plotRight - plotLeft;
     const plotH = plotBottom - plotTop;
-    const peak = Math.max(...points.map((point) => Math.max(point.income, point.expense)), 0);
+    const peak = Math.max(...points.map((point) => expenseOnly ? point.expense : Math.max(point.income, point.expense)), 0);
     const max = axisMax(peak);
     const slot = points.length > 0 ? plotW / points.length : plotW;
     const yAt = (value: number) => plotBottom - (value / max) * plotH;
@@ -318,11 +326,15 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     }
 
     if (peak > 0) {
-      const barW = Math.min(3.4, slot * 0.28);
+      const barW = Math.min(expenseOnly ? 4.2 : 3.4, slot * (expenseOnly ? 0.45 : 0.28));
       points.forEach((point, index) => {
         const center = plotLeft + slot * index + slot / 2;
-        paintBar(center - barW - 0.35, barW, point.income, GREEN);
-        paintBar(center + 0.35, barW, point.expense, RED);
+        if (expenseOnly) {
+          paintBar(center - barW / 2, barW, point.expense, RED);
+        } else {
+          paintBar(center - barW - 0.35, barW, point.income, GREEN);
+          paintBar(center + 0.35, barW, point.expense, RED);
+        }
       });
       doc.setDrawColor(15, 118, 110);
       doc.setLineWidth(0.7);
@@ -345,7 +357,13 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     } else {
       useFont(8);
       doc.setTextColor(...MUTED);
-      doc.text(tx("Chưa có thu chi trong 12 tháng này.", "No income or expense in these 12 months."), plotLeft, plotTop + plotH / 2);
+      doc.text(
+        expenseOnly
+          ? tx("Chưa có chi trong 12 tháng này.", "No expense in these 12 months.")
+          : tx("Chưa có thu chi trong 12 tháng này.", "No income or expense in these 12 months."),
+        plotLeft,
+        plotTop + plotH / 2,
+      );
     }
 
     useFont(6.5);
@@ -475,7 +493,7 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     }
   }
 
-  section(tx("1. Tổng hợp thu chi", "1. Income and expense"));
+  section(expenseOnly ? tx("1. Tổng hợp chi", "1. Expense summary") : tx("1. Tổng hợp thu chi", "1. Income and expense"));
   if (report.span > 1) {
     ensure(6);
     useFont(9);
@@ -483,12 +501,14 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     doc.text(tx(`Tổng ${report.spanText}.`, `Total ${report.spanText}.`), margin, y + 3);
     y += 6;
   }
-  const boxWidth = (contentWidth - 6) / 3;
-  const cards: { label: string; value: string; rgb: readonly [number, number, number] }[] = [
-    { label: tx("Tổng thu", "Income"), value: formatVnd(report.income), rgb: GREEN },
-    { label: tx("Tổng chi", "Expense"), value: formatVnd(report.expense), rgb: RED },
-    { label: tx("Còn lại", "Left"), value: formatVnd(report.left), rgb: report.left < 0 ? RED : GREEN },
-  ];
+  const cards: { label: string; value: string; rgb: readonly [number, number, number] }[] = expenseOnly
+    ? [{ label: tx("Tổng chi", "Expense"), value: formatVnd(report.expense), rgb: RED }]
+    : [
+      { label: tx("Tổng thu", "Income"), value: formatVnd(report.income), rgb: GREEN },
+      { label: tx("Tổng chi", "Expense"), value: formatVnd(report.expense), rgb: RED },
+      { label: tx("Còn lại", "Left"), value: formatVnd(report.left), rgb: report.left < 0 ? RED : GREEN },
+    ];
+  const boxWidth = cards.length === 1 ? Math.min(contentWidth, 70) : (contentWidth - 6) / 3;
   ensure(24);
   cards.forEach((card, index) => {
     const x = margin + index * (boxWidth + 3);
@@ -502,14 +522,16 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     doc.text(clip(card.value, boxWidth - 6), x + 3, y + 13);
   });
   y += 22;
-  useFont(9);
-  const ratioColor = report.ratioBad ? RED : MUTED;
-  doc.setTextColor(ratioColor[0], ratioColor[1], ratioColor[2]);
-  doc.text(`${tx("Chi / Thu", "Expense / income")}  ${report.ratioText}`, margin, y);
-  y += 6;
+  if (!expenseOnly) {
+    useFont(9);
+    const ratioColor = report.ratioBad ? RED : MUTED;
+    doc.setTextColor(ratioColor[0], ratioColor[1], ratioColor[2]);
+    doc.text(`${tx("Chi / Thu", "Expense / income")}  ${report.ratioText}`, margin, y);
+    y += 6;
+  }
 
   if (!dated) paintTrend(report.trend);
-  const compared = dated ? "" : comparisonText(report);
+  const compared = dated ? "" : comparisonText(report, expenseOnly);
   if (compared) {
     useFont(9);
     const lines = doc.splitTextToSize(compared, contentWidth) as string[];
@@ -560,15 +582,20 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
   useFont(8);
   doc.setTextColor(...MUTED);
   doc.text(
-    report.span > 1
-      ? tx("Mỗi tháng có tổng thu, chi và còn lại, rồi đến từng ngày. Chuyển khoản không tính vào tổng.", "Each month shows income, expense and what is left, then the days. Transfers are not in the totals.")
-      : tx("Thu ở cột trái, chi ở cột phải. Chuyển khoản nằm riêng và không tính vào tổng.", "Income is on the left, expense on the right. Transfers sit apart and are not in the totals."),
+    expenseOnly
+      ? (report.span > 1
+        ? tx("Mỗi tháng có tổng chi, rồi đến từng ngày. Không in thu. Chuyển khoản không tính vào tổng.", "Each month shows expense, then the days. Income is left out. Transfers are not in the totals.")
+        : tx("Chỉ liệt kê khoản chi. Chuyển khoản nằm riêng và không tính vào tổng.", "Only expenses are listed. Transfers sit apart and are not in the totals."))
+      : (report.span > 1
+        ? tx("Mỗi tháng có tổng thu, chi và còn lại, rồi đến từng ngày. Chuyển khoản không tính vào tổng.", "Each month shows income, expense and what is left, then the days. Transfers are not in the totals.")
+        : tx("Thu ở cột trái, chi ở cột phải. Chuyển khoản nằm riêng và không tính vào tổng.", "Income is on the left, expense on the right. Transfers sit apart and are not in the totals.")),
     margin,
     y + 3,
   );
   y += 6;
 
   const half = (contentWidth - 4) / 2;
+  const cellW = expenseOnly ? contentWidth : half;
   const paintDayHeader = (day: ReportDay, continued: boolean) => {
     ensure(8);
     doc.setFillColor(244, 247, 251);
@@ -580,20 +607,22 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     doc.text(clip(`${day.label}${continued ? tx("  (tiếp)", "  (cont.)") : ""}`, contentWidth * 0.48), margin + 5, y + 5.2);
     useFont(8);
     const chi = tx(`Chi ${formatVnd(day.expense)}`, `Out ${formatVnd(day.expense)}`);
-    const thu = tx(`Thu ${formatVnd(day.income)}`, `In ${formatVnd(day.income)}`);
     doc.setTextColor(...RED);
     doc.text(chi, margin + contentWidth - 2, y + 5.2, { align: "right" });
-    doc.setTextColor(...GREEN);
-    doc.text(thu, margin + contentWidth - 4 - doc.getTextWidth(chi), y + 5.2, { align: "right" });
+    if (!expenseOnly) {
+      const thu = tx(`Thu ${formatVnd(day.income)}`, `In ${formatVnd(day.income)}`);
+      doc.setTextColor(...GREEN);
+      doc.text(thu, margin + contentWidth - 4 - doc.getTextWidth(chi), y + 5.2, { align: "right" });
+    }
     y += 10;
   };
 
-  const paintCell = (x: number, entry: ReportEntry | undefined, empty: string, tone: "thu" | "chi") => {
+  const paintCell = (x: number, entry: ReportEntry | undefined, empty: string, tone: "thu" | "chi", width = half) => {
     if (!entry && !empty) return;
     const bg = tone === "thu" ? THU_BG : CHI_BG;
     const color = tone === "thu" ? GREEN : RED;
     doc.setFillColor(bg[0], bg[1], bg[2]);
-    doc.roundedRect(x, y, half, 12, 1.2, 1.2, "F");
+    doc.roundedRect(x, y, width, 12, 1.2, 1.2, "F");
     if (!entry) {
       useFont(8);
       doc.setTextColor(...MUTED);
@@ -602,12 +631,12 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     }
     useFont(9);
     doc.setTextColor(...INK);
-    doc.text(clip(entry.title, half - 30), x + 3, y + 5);
+    doc.text(clip(entry.title, width - 30), x + 3, y + 5);
     doc.setTextColor(color[0], color[1], color[2]);
-    doc.text(formatVnd(entry.amount), x + half - 2, y + 5, { align: "right" });
+    doc.text(formatVnd(entry.amount), x + width - 2, y + 5, { align: "right" });
     useFont(7.5);
     doc.setTextColor(...MUTED);
-    doc.text(clip(entry.meta, half - 6), x + 3, y + 9.4);
+    doc.text(clip(entry.meta, width - 6), x + 3, y + 9.4);
   };
 
   const paintMonthBanner = (slice: MonthSlice) => {
@@ -618,22 +647,39 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
     doc.setTextColor(255, 255, 255);
     doc.text(slice.monthText, margin + 3, y + 5.6);
     useFont(8);
-    doc.text(tx(`Thu ${formatVnd(slice.income)}    Chi ${formatVnd(slice.expense)}    Còn ${formatVnd(slice.left)}`, `In ${formatVnd(slice.income)}    Out ${formatVnd(slice.expense)}    Left ${formatVnd(slice.left)}`), margin + 3, y + 11);
+    doc.text(
+      expenseOnly
+        ? tx(`Chi ${formatVnd(slice.expense)}`, `Out ${formatVnd(slice.expense)}`)
+        : tx(`Thu ${formatVnd(slice.income)}    Chi ${formatVnd(slice.expense)}    Còn ${formatVnd(slice.left)}`, `In ${formatVnd(slice.income)}    Out ${formatVnd(slice.expense)}    Left ${formatVnd(slice.left)}`),
+      margin + 3,
+      y + 11,
+    );
     y += 17;
   };
 
   for (const slice of report.months) {
     if (report.span > 1) paintMonthBanner(slice);
-    if (slice.days.length === 0) {
+    const days = expenseOnly
+      ? slice.days.filter((day) => day.expenseRows.length > 0 || day.transfers.length > 0)
+      : slice.days;
+    if (days.length === 0) {
       ensure(8);
       useFont(9);
       doc.setTextColor(...MUTED);
-      doc.text(dated ? tx("Không có giao dịch trong khoảng này.", "No entries in this range.") : tx("Không có giao dịch trong tháng này.", "No entries this month."), margin, y + 4);
+      doc.text(
+        expenseOnly
+          ? (dated ? tx("Không có khoản chi trong khoảng này.", "No expenses in this range.") : tx("Không có khoản chi trong tháng này.", "No expenses this month."))
+          : (dated ? tx("Không có giao dịch trong khoảng này.", "No entries in this range.") : tx("Không có giao dịch trong tháng này.", "No entries this month.")),
+        margin,
+        y + 4,
+      );
       y += 8;
       continue;
     }
-    for (const day of slice.days) {
-    const pairs = Math.max(day.incomeRows.length, day.expenseRows.length);
+    for (const day of days) {
+    const pairs = expenseOnly
+      ? day.expenseRows.length
+      : Math.max(day.incomeRows.length, day.expenseRows.length);
     if (y + 8 + (pairs > 0 ? 12 : 0) + (day.transfers.length > 0 ? 8 : 0) > bottom) nextPage();
     paintDayHeader(day, false);
     for (let index = 0; index < pairs; index += 1) {
@@ -641,8 +687,12 @@ export async function buildPdf(data: AppData, month: string, fontBase64: string,
         nextPage();
         paintDayHeader(day, true);
       }
-      paintCell(margin, day.incomeRows[index], index === 0 && day.incomeRows.length === 0 ? tx("Không có khoản thu", "No income") : "", "thu");
-      paintCell(margin + half + 4, day.expenseRows[index], index === 0 && day.expenseRows.length === 0 ? tx("Không có khoản chi", "No expense") : "", "chi");
+      if (expenseOnly) {
+        paintCell(margin, day.expenseRows[index], "", "chi", cellW);
+      } else {
+        paintCell(margin, day.incomeRows[index], index === 0 && day.incomeRows.length === 0 ? tx("Không có khoản thu", "No income") : "", "thu");
+        paintCell(margin + half + 4, day.expenseRows[index], index === 0 && day.expenseRows.length === 0 ? tx("Không có khoản chi", "No expense") : "", "chi");
+      }
       y += 13.2;
     }
     for (const transfer of day.transfers) {
@@ -695,12 +745,18 @@ function kindLabel(kind: string): string {
   return "";
 }
 
-function comparisonText(report: MonthReport): string {
+function comparisonText(report: MonthReport, expenseOnly = false): string {
   const current = report.trend.at(-1);
   const previous = report.trend.at(-2);
   if (!current || !previous) return "";
-  const up = changeWord(current.income - previous.income);
   const down = changeWord(current.expense - previous.expense);
+  if (expenseOnly) {
+    return tr(
+      `So với ${monthLabel(previous.month)}: chi ${down.vi}.`,
+      `Against ${monthLabel(previous.month)}: expense ${down.en}.`,
+    );
+  }
+  const up = changeWord(current.income - previous.income);
   return tr(
     `So với ${monthLabel(previous.month)}: thu ${up.vi}, chi ${down.vi}.`,
     `Against ${monthLabel(previous.month)}: income ${up.en}, expense ${down.en}.`,
