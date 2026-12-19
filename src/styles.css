@@ -89,7 +89,9 @@ header {
 .page.personal header { background: linear-gradient(135deg, #c2410c, #b45309); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 h1 { font-size: 18px; margin: 0; cursor: pointer; user-select: none; white-space: nowrap; }
-.menu-btn {
+.top-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.menu-btn,
+.refresh-btn {
   background: rgba(255, 255, 255, 0.2);
   color: #fff;
   border: 0;
@@ -98,6 +100,13 @@ h1 { font-size: 18px; margin: 0; cursor: pointer; user-select: none; white-space
   font-size: 15px;
   font-weight: 700;
   flex: none;
+}
+.refresh-btn {
+  min-width: 40px;
+  padding-left: 10px;
+  padding-right: 10px;
+  font-size: 18px;
+  line-height: 1;
 }
 .cloud-line {
   display: flex;
@@ -715,6 +724,7 @@ button.menu-label.on::after { content: "▾"; }
   }
   .top { flex: 1 1 280px; gap: 16px; }
   .menu-btn { display: none; }
+  .refresh-btn { display: inline-flex; align-items: center; justify-content: center; }
   .cloud-line { width: auto; margin-top: 0; max-width: 280px; }
   .status, .build-time { width: auto; margin-top: 0; }
   .mn { margin: 0 0 0 auto; }

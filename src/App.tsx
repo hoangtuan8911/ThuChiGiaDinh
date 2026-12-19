@@ -87,7 +87,7 @@ const BUILD_TIME = __BUILD_TIME__;
 function helpArticles(): { title: string; body: string }[] {
   return [
   { title: tr("Hai sổ", "Two ledgers"), body: tr("Gạt trái là Gia đình (nền sáng), gạt phải là Cá nhân (nền tối). Trên điện thoại công tắc ở cuối màn hình. Trên máy tính công tắc ở đầu trang. Bấm đúng phía đang chọn thì không đổi. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ.", "Left is Family (light). Right is Personal (dark). On a phone the switch sits at the bottom. On a computer it sits in the header. Tapping the side that is already selected does nothing. Each ledger has its own categories, budgets and entries. Account balances are shared.") },
-  { title: tr("Mở menu", "Open the menu"), body: tr("Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái.", "On a phone, swipe in from the left or right edge, or tap Menu. On a computer the menu is the left column.") },
+  { title: tr("Mở menu", "Open the menu"), body: tr("Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái. Nút ↻ ở đầu trang tải lại app — hữu khi mở từ bookmark hoặc icon Màn hình chính.", "On a phone, swipe in from the left or right edge, or tap Menu. On a computer the menu is the left column. The refresh button at the top reloads the app — useful from a bookmark or Home Screen icon.") },
   { title: tr("Sẽ mua lại", "Buy again"), body: tr("Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần.", "On an expense, turn on Buy again and pick 1 to 11 months or 1 to 5 years. Optional. Old entries can be edited too, on either ledger. The report lists the next date and a 12-month estimate. The ledger still stores the purchase once.") },
   { title: tr("Nhập liệu ngay trên trang chủ", "Enter it on the home page"), body: tr("Form khóa sau mỗi lần lưu hoặc sửa xong. Bấm Thu, Chi hoặc Chuyển thì mới nhập được khoản tiếp. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ.", "The form locks after every save or edit. Tap Income, Expense or Transfer before the next entry. Pick the category and account first. The amount is last and adds thousand dots. Amounts used for that category sit above the field; tap one to fill it again. 50k and 1.5tr still work. An expense dated after today is planned: it is in the ledger but not taken from the account until that day.") },
   { title: tr("Chia lương", "Split pay"), body: tr("Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó.", "Choose Income, then Split pay across both ledgers. Enter the Family share and the Personal share, and pick one account. The account goes up by the total, once. Each ledger counts only its share. Edit or delete a share from that ledger.") },
@@ -838,7 +838,18 @@ export function App() {
             </button>
             <button type="button" className={scope === "personal" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("personal")}>{tr("Cá nhân", "Personal")}</button>
           </div>
-          <button type="button" className="menu-btn" aria-haspopup="dialog" onClick={() => push({ kind: "menu", side: "right" })}>☰ {tr("Menu", "Menu")}</button>
+          <div className="top-actions">
+            <button
+              type="button"
+              className="refresh-btn"
+              aria-label={tr("Làm mới trang", "Refresh the page")}
+              title={tr("Làm mới trang", "Refresh the page")}
+              onClick={() => window.location.reload()}
+            >
+              ↻
+            </button>
+            <button type="button" className="menu-btn" aria-haspopup="dialog" onClick={() => push({ kind: "menu", side: "right" })}>☰ {tr("Menu", "Menu")}</button>
+          </div>
         </div>
         <input ref={fileRef} className="hidden" type="file" accept="application/json,.json" onChange={(event) => void onRestoreFile(event)} />
         <button type="button" className="status-toggle" aria-expanded={statusOpen} onClick={() => setStatusOpen((open) => !open)}>
