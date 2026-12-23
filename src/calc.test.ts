@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { accountSnapshots, accountStatement, backupAgeDays, cashOutlook, categorySpend, daySeries, groupByWeek, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, reconcileMove, savingsInterest, scheduledSpend, screenOrder, searchExpenses, spanReport, statementLookback, statementPdfFilename, upcomingRepurchases, weekStart } from "./calc";
+import { accountSnapshots, accountStatement, backupAgeDays, cashOutlook, categorySpend, daySeries, familySalaryAmount, groupByWeek, isBonusSalaryMonth, monthSeries, monthTotals, moveWithinDay, nextBuyDate, parseRepeat, planHits, planYearTotals, recentAmounts, reconcileMove, savingsInterest, scheduledSpend, screenOrder, searchExpenses, spanReport, splitSalaryTotal, statementLookback, statementPdfFilename, upcomingRepurchases, weekStart } from "./calc";
 import { freshData } from "./defaults";
 import { normalize } from "./migrate";
 import { bumpAmount, editAmount, formatAmountTyping, ledgerMonthOf, monthRangeLabel, parseAmount, parseRate, shortVnd, viewingMonth } from "./money";
-import { createPlanTable, deleteAccount, deletePlan, deletePlanTable, deleteTransaction, duplicatePlanTable, moveTransaction, openPlanTable, reconcileAccount, renameCategory, renamePlanTable, rollSavings, saveAccount, saveBudgets, savePlan, saveSplitIncome, saveTransaction, setPlanIncome, settleSavings } from "./mutate";
+import { createPlanTable, deleteAccount, deletePlan, deletePlanTable, deleteTransaction, duplicatePlanTable, moveTransaction, openPlanTable, reconcileAccount, renameCategory, renamePlanTable, rollSavings, saveAccount, saveBudgets, saveFamilySalary, savePlan, saveSplitIncome, saveTransaction, setPlanIncome, settleSavings } from "./mutate";
 import type { AppData, Transaction } from "./types";
 
 function must<T extends { ok: true; data: AppData } | { ok: false; error: string }>(result: T): AppData {
@@ -135,6 +135,36 @@ describe("chia lương", () => {
       date: "2026-11-05",
       note: "",
     }).ok).toBe(false);
+    const onlyFamily = saveSplitIncome(freshData(), {
+      familyAmount: "20tr",
+      personalAmount: "0",
+      familyCategory: "Lương",
+      personalCategory: "Lương",
+      accountId: "a1",
+      date: "2026-11-05",
+      note: "",
+    });
+    expect(must(onlyFamily).transactions).toHaveLength(1);
+    expect(must(onlyFamily).transactions[0]?.scope).toBe("family");
+  });
+});
+
+describe("lương gia đình cố định", () => {
+  it("tháng thưởng quý và tháng thường, rồi trừ tổng ra phần cá nhân", () => {
+    expect(isBonusSalaryMonth("2026-03")).toBe(false);
+    expect(isBonusSalaryMonth("2026-04")).toBe(true);
+    const salary = { regular: 20_000_000, bonus: 25_000_000 };
+    expect(familySalaryAmount(salary, "2026-03-10")).toBe(20_000_000);
+    expect(familySalaryAmount(salary, "2026-04-10")).toBe(25_000_000);
+    expect(familySalaryAmount({ regular: 0, bonus: 0 }, "2026-03-10")).toBeNull();
+    expect(familySalaryAmount(salary, "2026-03-23")).toBe(25_000_000);
+    expect(splitSalaryTotal(35_000_000, 20_000_000)).toEqual({ family: 20_000_000, personal: 15_000_000 });
+    expect(splitSalaryTotal(35_000_000, 25_000_000)).toEqual({ family: 25_000_000, personal: 10_000_000 });
+    expect(splitSalaryTotal(20_000_000, 20_000_000)).toEqual({ family: 20_000_000, personal: 0 });
+    expect(splitSalaryTotal(18_000_000, 20_000_000)).toBeNull();
+    const saved = must(saveFamilySalary(freshData(), "20tr", "25tr"));
+    expect(saved.familySalary).toEqual({ regular: 20_000_000, bonus: 25_000_000 });
+    expect(normalize(JSON.parse(JSON.stringify(saved)))?.familySalary).toEqual(saved.familySalary);
   });
 });
 

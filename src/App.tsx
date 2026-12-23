@@ -17,6 +17,8 @@ import {
   moveWithinDay,
   activePlanTable,
   cashOutlook,
+  familySalaryAmount,
+  isBonusSalaryMonth,
   checkFigure,
   comparesDebt,
   reconcileMove,
@@ -61,6 +63,7 @@ import {
   rollSavings,
   saveAccount,
   saveBudgets,
+  saveFamilySalary,
   savePlan,
   setPlanIncome,
   settleSavings,
@@ -78,7 +81,7 @@ import { SOURCE } from "./source";
 import { storageNotice } from "./browserNotice";
 import { openingSwipe, swipeEdge, type ScreenEdge } from "./edge";
 import { currentRevision, loadAppData, loadMirror, loadUndo, mirrorCurrent, rememberRevision, saveAppData, saveUndo } from "./storage";
-import { SCOPE_LABEL, type Account, type AccountKind, type AppData, type Flow, type LedgerScope, type PlanItem, type Repeat, type ReportScope, type SavingsInterest, type Tone, type Transaction, type TxType } from "./types";
+import { SCOPE_LABEL, type Account, type AccountKind, type AppData, type FamilySalary, type Flow, type LedgerScope, type PlanItem, type Repeat, type ReportScope, type SavingsInterest, type Tone, type Transaction, type TxType } from "./types";
 
 const KIND_ICON: Record<AccountKind, string> = { bank: "🏦", ew: "📱", cash: "💵", cr: "💳", sv: "🪙" };
 /** Lúc build (Actions build khi đăng lên Pages), để biết trang đang mở là bản mới hay bản cũ còn kẹt trong cache. */
@@ -90,7 +93,7 @@ function helpArticles(): { title: string; body: string }[] {
   { title: tr("Mở menu", "Open the menu"), body: tr("Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái. Nút ↻ ở đầu trang tải lại app — hữu khi mở từ bookmark hoặc icon Màn hình chính.", "On a phone, swipe in from the left or right edge, or tap Menu. On a computer the menu is the left column. The refresh button at the top reloads the app — useful from a bookmark or Home Screen icon.") },
   { title: tr("Sẽ mua lại", "Buy again"), body: tr("Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần.", "On an expense, turn on Buy again and pick 1 to 11 months or 1 to 5 years. Optional. Old entries can be edited too, on either ledger. The report lists the next date and a 12-month estimate. The ledger still stores the purchase once.") },
   { title: tr("Nhập liệu ngay trên trang chủ", "Enter it on the home page"), body: tr("Form khóa sau mỗi lần lưu hoặc sửa xong. Bấm Thu, Chi hoặc Chuyển thì mới nhập được khoản tiếp. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ.", "The form locks after every save or edit. Tap Income, Expense or Transfer before the next entry. Pick the category and account first. The amount is last and adds thousand dots. Amounts used for that category sit above the field; tap one to fill it again. 50k and 1.5tr still work. An expense dated after today is planned: it is in the ledger but not taken from the account until that day.") },
-  { title: tr("Chia lương", "Split pay"), body: tr("Bấm Thu, rồi Chia lương hai sổ. Nhập phần Gia đình và phần Cá nhân, chọn cùng một tài khoản. Tiền trong tài khoản tăng bằng tổng hai phần, chỉ một lần. Sổ Gia đình chỉ tính phần gia đình. Sổ Cá nhân chỉ tính phần cá nhân. Muốn sửa hoặc xóa thì vào đúng sổ của phần đó.", "Choose Income, then Split pay across both ledgers. Enter the Family share and the Personal share, and pick one account. The account goes up by the total, once. Each ledger counts only its share. Edit or delete a share from that ledger.") },
+  { title: tr("Chia lương", "Split pay"), body: tr("Bấm Thu, rồi Chia lương hai sổ. Nếu đã cài Lương gia đình trong Menu → Sổ, nhập Tổng thu: phần Gia đình lấy mức tháng thường hoặc tháng thưởng quý (1, 4, 7, 10, 12 theo tháng sổ), phần còn lại là Cá nhân. Vẫn sửa được trước khi lưu. Chưa cài thì nhập từng phần như trước. Tiền trong tài khoản tăng bằng tổng, chỉ một lần.", "Choose Income, then Split pay across both ledgers. If Family salary is set under Menu → Ledger, enter the Total: the Family share is the regular or quarterly-bonus amount (months 1, 4, 7, 10, 12 of the ledger month), and the rest is Personal. You can still edit before saving. Until it is set, enter each share as before. The account goes up by the total, once.") },
   { title: tr("Sửa, xóa, sắp xếp", "Edit, delete, reorder"), body: tr("Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm dòng không sửa. Bấm nút Sửa cạnh ▲ ▼, rồi Đồng ý, form mới mở. Lưu hoặc hủy xong thì form khóa lại. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước.", "This week’s entries show at once. Other weeks are one income and expense line; tap Show to open them. Tapping the row does not edit. Tap Edit beside ▲ ▼, then Yes, and the form opens. Saving or canceling locks the form again. ▲ ▼ swaps it with the next entry on the same day. Move to Personal or Family sends it to the other ledger, including old entries.") },
   { title: tr("Tìm khoản đã chi", "Find an expense"), body: tr("Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng rồi Đồng ý thì mới mở ra sửa.", "Tap Find under Entries, or open the menu and choose Find an expense. Type the amount to see if it was recorded. Pick Family, Personal, or Both. Tap a row and confirm before it opens for editing.") },
   { title: tr("Chuyển tháng", "Change month"), body: tr("Nút ◀ ▶ đổi tháng đang xem. Cả sổ Gia đình và Cá nhân tính một tháng từ ngày 25 tháng trước đến ngày 24. Lương về sớm vào ngày 23 hoặc 24 vẫn tính vào tháng mới, không rơi xuống tháng trước. Từ ngày 25 thì đang ở tháng kế. Số dư tài khoản là số đến hiện tại, không phụ thuộc tháng.", "◀ ▶ changes the month. Both ledgers run from the 25th of the previous month through the 24th. Pay on the 23rd or 24th still counts in the new month. From the 25th you are in the next month. Balances are up to today and do not follow the month.") },
@@ -119,6 +122,7 @@ type Dialog =
   | { kind: "account"; id?: string }
   | { kind: "cats"; flow: Flow }
   | { kind: "budgets" }
+  | { kind: "salary" }
   | { kind: "report" }
   | { kind: "pdf" }
   | { kind: "help" }
@@ -169,6 +173,9 @@ export function App() {
   const [split, setSplit] = useState(false);
   const [familyAmount, setFamilyAmount] = useState("");
   const [personalAmount, setPersonalAmount] = useState("");
+  const [splitPayTotal, setSplitPayTotal] = useState("");
+  const [familyShareTouched, setFamilyShareTouched] = useState(false);
+  const [personalShareTouched, setPersonalShareTouched] = useState(false);
   const [familyCategory, setFamilyCategory] = useState("Lương");
   const [personalCategory, setPersonalCategory] = useState("Lương");
   const formRef = useRef<HTMLDivElement>(null);
@@ -491,6 +498,9 @@ export function App() {
     setSplit(false);
     setFamilyAmount("");
     setPersonalAmount("");
+    setSplitPayTotal("");
+    setFamilyShareTouched(false);
+    setPersonalShareTouched(false);
   }
 
   function lockEntry(book: AppData = dataRef.current, nextScope: LedgerScope = scope) {
@@ -551,17 +561,39 @@ export function App() {
 
   function toggleSplit() {
     if (!split) {
-      setFamilyCategory(incomeName(dataRef.current, "family"));
+      const family = incomeName(dataRef.current, "family");
+      setFamilyCategory(family);
       setPersonalCategory(incomeName(dataRef.current, "personal"));
+      setFamilyShareTouched(false);
+      setPersonalShareTouched(false);
+      applySalarySplit(splitPayTotal, date, family, false, false);
     }
     setSplit((on) => !on);
   }
 
+  function applySalarySplit(totalText: string, onDate: string, familyCat: string, familyTouched: boolean, personalTouched: boolean) {
+    const preset = familyCat === "Lương" ? familySalaryAmount(dataRef.current.familySalary, onDate) : null;
+    if (preset === null) return;
+    if (!familyTouched) setFamilyAmount(formatAmountTyping(String(preset)));
+    const family = familyTouched ? (parseAmount(familyAmount) ?? 0) : preset;
+    if (personalTouched) return;
+    const total = parseAmount(totalText);
+    if (total === null) return;
+    const rest = total - family;
+    setPersonalAmount(rest >= 0 ? formatAmountTyping(String(rest)) : "");
+  }
+
   function onSave() {
     if (type === "t" && editing === null && split) {
+      const family = parseAmount(familyAmount) ?? 0;
+      const total = parseAmount(splitPayTotal);
+      if (salaryAuto && (total === null || total < family)) {
+        push({ kind: "msg", text: tr("Tổng nhỏ hơn lương gia đình.", "The total is less than the family salary.") });
+        return;
+      }
       const result = saveSplitIncome(dataRef.current, {
         familyAmount,
-        personalAmount,
+        personalAmount: personalAmount.trim() === "" && salaryAuto ? "0" : personalAmount,
         familyCategory,
         personalCategory,
         accountId,
@@ -795,9 +827,17 @@ export function App() {
   const savingTarget = savingAccount?.kind === "sv";
   const savingRate = parseRate(rateText);
   const savingPreview = savingTarget && savingRate && typedAmount && typedAmount > 0 ? savingsInterest(typedAmount, savingRate, termMonths) : null;
+  const salaryPreset = splitting && familyCategory === "Lương" ? familySalaryAmount(data.familySalary, date) : null;
+  const salaryAuto = salaryPreset !== null;
+  const personalParsed = parseAmount(personalAmount);
+  const typedTotal = parseAmount(splitPayTotal);
   const canSave = entryOpen && accountId !== "" && /^\d{4}-\d{2}-\d{2}$/.test(date) && (
     splitting
-      ? (parseAmount(familyAmount) ?? 0) > 0 && (parseAmount(personalAmount) ?? 0) > 0
+      ? (parseAmount(familyAmount) ?? 0) > 0 && (
+        salaryAuto
+          ? personalParsed !== null && personalParsed >= 0 && typedTotal !== null && typedTotal >= (parseAmount(familyAmount) ?? 0)
+          : (personalParsed ?? 0) > 0
+      )
       : (typedAmount ?? 0) > 0 && (type === "p"
         ? toAccountId !== "" && toAccountId !== accountId && (!savingTarget || (Boolean(savingRate) && (interestMode !== "payout" || payoutId !== "")))
         : category !== "")
@@ -1013,7 +1053,15 @@ export function App() {
             ) : (
               <div>
                 <label>{tr("Ngày", "Date")}</label>
-                <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setDate(next);
+                    if (splitting) applySalarySplit(splitPayTotal, next, familyCategory, familyShareTouched, personalShareTouched);
+                  }}
+                />
               </div>
             )}
           </div>
@@ -1094,14 +1142,50 @@ export function App() {
           )}
           {splitting ? (
             <>
+              {salaryAuto && (
+                <>
+                  <label htmlFor="split-total">{tr("Tổng thu", "Total income")}</label>
+                  <MoneyField
+                    id="split-total"
+                    value={splitPayTotal}
+                    onChange={(value) => {
+                      setSplitPayTotal(value);
+                      applySalarySplit(value, date, familyCategory, familyShareTouched, personalShareTouched);
+                    }}
+                  />
+                  <small className="hint">
+                    {isBonusSalaryMonth(ledgerMonthOf(date, "t"))
+                      ? tr("Tháng thưởng quý: phần Gia đình lấy mức đã cài, còn lại là Cá nhân.", "Bonus quarter: Family takes the set amount, the rest is Personal.")
+                      : tr("Tháng thường: phần Gia đình lấy mức đã cài, còn lại là Cá nhân.", "Regular month: Family takes the set amount, the rest is Personal.")}
+                  </small>
+                  {typedTotal !== null && familyPart > 0 && typedTotal < familyPart && (
+                    <p className="err">{tr("Tổng nhỏ hơn lương gia đình.", "The total is less than the family salary.")}</p>
+                  )}
+                </>
+              )}
               <ShareBox
                 title={tr("Phần Gia đình", "Family share")}
                 tone="family"
                 names={familyNames}
                 category={familyCategory}
-                onCategory={setFamilyCategory}
+                onCategory={(value) => {
+                  setFamilyCategory(value);
+                  setFamilyShareTouched(false);
+                  applySalarySplit(splitPayTotal, date, value, false, personalShareTouched);
+                }}
                 amount={familyAmount}
-                onAmount={setFamilyAmount}
+                onAmount={(value) => {
+                  setFamilyShareTouched(true);
+                  setFamilyAmount(value);
+                  if (!personalShareTouched) {
+                    const total = parseAmount(splitPayTotal);
+                    const family = parseAmount(value) ?? 0;
+                    if (total !== null) {
+                      const rest = total - family;
+                      setPersonalAmount(rest >= 0 ? formatAmountTyping(String(rest)) : "");
+                    }
+                  }
+                }}
                 suggestions={recentAmounts(data.transactions, { scope: "family", type: "t", category: familyCategory })}
               />
               <ShareBox
@@ -1111,7 +1195,10 @@ export function App() {
                 category={personalCategory}
                 onCategory={setPersonalCategory}
                 amount={personalAmount}
-                onAmount={setPersonalAmount}
+                onAmount={(value) => {
+                  setPersonalShareTouched(true);
+                  setPersonalAmount(value);
+                }}
                 suggestions={recentAmounts(data.transactions, { scope: "personal", type: "t", category: personalCategory })}
               />
               {splitTotal > 0 && <div className="share-total">{tr("Về tài khoản", "Into the account")} {formatVnd(splitTotal)}</div>}
@@ -1334,6 +1421,21 @@ export function App() {
               onColor={(name, color) => commit(setCategoryColor(dataRef.current, dialog.flow, name, color, scope))}
               onAsk={(title, onOk) => push({ kind: "ask", title, onOk })}
               onYes={(text, onYes) => push({ kind: "yes", text, onYes })}
+            />
+          )}
+          {dialog.kind === "salary" && (
+            <SalarySheet
+              salary={data.familySalary}
+              onCancel={pop}
+              onSave={(regular, bonus) => {
+                const result = saveFamilySalary(dataRef.current, regular, bonus);
+                if (!result.ok) {
+                  push({ kind: "msg", text: result.error });
+                  return;
+                }
+                commit(result.data);
+                pop();
+              }}
             />
           )}
           {dialog.kind === "budgets" && (
@@ -1935,7 +2037,7 @@ function PlanSheet({ data, month, initialScope, onClose, onCommit, onError, onEx
 
 type MenuPinId =
   | "totals" | "find" | "balances"
-  | "accounts" | "cats" | "budgets"
+  | "accounts" | "cats" | "budgets" | "salary"
   | "report" | "pdf"
   | "plans"
   | "backup" | "restore" | "cloud" | "reset";
@@ -1955,7 +2057,7 @@ type MenuGroup = { id: MenuGroupId; label: string; items: MenuEntry[] };
 const MENU_PIN_KEY = "tcgd_menu_pins";
 const MENU_PIN_IDS: MenuPinId[] = [
   "totals", "find", "balances",
-  "accounts", "cats", "budgets",
+  "accounts", "cats", "budgets", "salary",
   "report", "pdf",
   "plans",
   "backup", "restore", "cloud", "reset",
@@ -2009,6 +2111,7 @@ function MenuSheet({ onClose, onPick, onBackup, onRestore, onReset, docked = fal
         { id: "accounts", icon: "🏦", label: tr("Tài khoản", "Accounts"), run: () => onPick({ kind: "accounts" }) },
         { id: "cats", icon: "⚙", label: tr("Danh mục", "Categories"), run: () => onPick({ kind: "cats", flow: "expense" }) },
         { id: "budgets", icon: "🎯", label: tr("Ngân sách", "Budgets"), run: () => onPick({ kind: "budgets" }) },
+        { id: "salary", icon: "💼", label: tr("Lương gia đình", "Family salary"), run: () => onPick({ kind: "salary" }) },
       ],
     },
     {
@@ -2909,6 +3012,25 @@ function CategorySheet({ data, scope, flow, onFlow, onClose, onApply, onCommit, 
       <div className="btns">
         <button type="button" className="b2" onClick={onClose}>{tr("Đóng", "Close")}</button>
         <button type="button" className="b1" onClick={() => onAsk(tr("Tên danh mục mới", "New category name"), (name) => { if (name.trim()) onApply(addCategory(data, flow, name, scope)); })}>＋ {tr("Danh mục", "Category")}</button>
+      </div>
+    </>
+  );
+}
+
+function SalarySheet({ salary, onCancel, onSave }: { salary: FamilySalary; onCancel: () => void; onSave: (regular: string, bonus: string) => void }) {
+  const [regular, setRegular] = useState(salary.regular > 0 ? formatAmountTyping(String(salary.regular)) : "");
+  const [bonus, setBonus] = useState(salary.bonus > 0 ? formatAmountTyping(String(salary.bonus)) : "");
+  return (
+    <>
+      <h3>💼 {tr("Lương gia đình", "Family salary")}</h3>
+      <small className="hint">{tr("Cài số Gia đình nhận mỗi tháng. Tháng sổ 1, 4, 7, 10, 12 dùng mức thưởng quý. Khi chia lương, nhập Tổng thu: phần còn lại là Cá nhân. Để trống = chưa cài.", "Set the Family share for each month. Ledger months 1, 4, 7, 10 and 12 use the quarterly bonus. When splitting pay, enter the Total: the rest is Personal. Blank means not set.")}</small>
+      <label htmlFor="salary-regular">{tr("Tháng thường", "Regular month")}</label>
+      <MoneyField id="salary-regular" value={regular} onChange={setRegular} />
+      <label htmlFor="salary-bonus">{tr("Tháng thưởng quý (1, 4, 7, 10, 12)", "Bonus quarter (1, 4, 7, 10, 12)")}</label>
+      <MoneyField id="salary-bonus" value={bonus} onChange={setBonus} />
+      <div className="btns">
+        <button type="button" className="b2" onClick={onCancel}>{tr("Hủy", "Cancel")}</button>
+        <button type="button" className="b1" onClick={() => onSave(regular, bonus)}>{tr("Lưu", "Save")}</button>
       </div>
     </>
   );

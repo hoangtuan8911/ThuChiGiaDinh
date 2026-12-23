@@ -1,7 +1,7 @@
 import { emptyPlanTable, PALETTE } from "./defaults";
 import { tr } from "./i18n";
-import { addCalendarMonths, dateInLedgerMonth, formatDay, formatVnd, incomeBounds, isIsoDate, isMonthKey, monthBounds, shiftMonth } from "./money";
-import type { Account, AppData, Category, LedgerScope, PlanItem, PlanTable, Repeat, ReportScope, SavingsDeposit, Tone, Transaction, TxType } from "./types";
+import { addCalendarMonths, dateInLedgerMonth, formatDay, formatVnd, incomeBounds, isIsoDate, isMonthKey, ledgerMonthOf, monthBounds, shiftMonth } from "./money";
+import type { Account, AppData, Category, FamilySalary, LedgerScope, PlanItem, PlanTable, Repeat, ReportScope, SavingsDeposit, Tone, Transaction, TxType } from "./types";
 
 export interface AccountSnapshot {
   account: Account;
@@ -917,6 +917,27 @@ export function savingsDue(deposit: SavingsDeposit): string {
 
 export function formatRate(rate: number): string {
   return `${String(rate).replace(".", ",")}%/năm`;
+}
+
+/** Tháng sổ 1, 4, 7, 10, 12 nhận lương thưởng quý. */
+export const BONUS_SALARY_MONTHS = [1, 4, 7, 10, 12] as const;
+
+export function isBonusSalaryMonth(ledgerMonth: string): boolean {
+  if (!isMonthKey(ledgerMonth)) return false;
+  return (BONUS_SALARY_MONTHS as readonly number[]).includes(Number(ledgerMonth.slice(5, 7)));
+}
+
+/** Mức lương gia đình theo ngày thu. Null nếu chưa cài mức của tháng đó. */
+export function familySalaryAmount(salary: FamilySalary | undefined, date: string): number | null {
+  if (!salary || !isIsoDate(date)) return null;
+  const month = ledgerMonthOf(date, "t");
+  const amount = isBonusSalaryMonth(month) ? salary.bonus : salary.regular;
+  return amount > 0 ? amount : null;
+}
+
+export function splitSalaryTotal(total: number, family: number): { family: number; personal: number } | null {
+  if (!(total > 0) || !(family > 0) || total < family) return null;
+  return { family, personal: total - family };
 }
 
 export function backupAgeDays(lastBackup: string | undefined, today: string): number | null {

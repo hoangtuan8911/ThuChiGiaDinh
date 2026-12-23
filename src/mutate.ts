@@ -112,10 +112,11 @@ export interface SplitIncomeInput {
 export function saveSplitIncome(data: AppData, input: SplitIncomeInput): Result {
   const familyError = splitAmountError(input.familyAmount, "Gia đình");
   if (familyError) return fail(familyError);
-  const personalError = splitAmountError(input.personalAmount, "Cá nhân");
-  if (personalError) return fail(personalError);
+  const personal = parseAmount(input.personalAmount);
+  if (isAmountDraft(input.personalAmount)) return fail(tr("Số Cá nhân còn dang dở. Gõ đủ số hoặc thêm k, tr.", "The Personal amount is unfinished. Finish the number, or add k or tr."));
+  if (personal === null || personal < 0) return fail(tr("Số Cá nhân không hợp lệ", "The Personal amount is not valid"));
   if (!input.familyCategory || input.familyCategory === "__new__") return fail(tr("Chọn danh mục Gia đình", "Choose a Family category"));
-  if (!input.personalCategory || input.personalCategory === "__new__") return fail(tr("Chọn danh mục Cá nhân", "Choose a Personal category"));
+  if (personal > 0 && (!input.personalCategory || input.personalCategory === "__new__")) return fail(tr("Chọn danh mục Cá nhân", "Choose a Personal category"));
   const family = saveTransaction(data, {
     type: "t",
     amountText: input.familyAmount,
@@ -128,6 +129,7 @@ export function saveSplitIncome(data: AppData, input: SplitIncomeInput): Result 
     scope: "family",
   });
   if (!family.ok) return family;
+  if (personal === 0) return family;
   return saveTransaction(family.data, {
     type: "t",
     amountText: input.personalAmount,
@@ -315,6 +317,24 @@ export function deleteAccount(data: AppData, id: string): Result {
   const next = copy(data);
   next.accounts = next.accounts.filter((account) => account.id !== id);
   return { ok: true, data: next };
+}
+
+export function saveFamilySalary(data: AppData, regularText: string, bonusText: string): Result {
+  const regular = salaryField(regularText, tr("Tháng thường", "Regular month"));
+  if (!regular.ok) return regular;
+  const bonus = salaryField(bonusText, tr("Tháng thưởng quý", "Bonus quarter"));
+  if (!bonus.ok) return bonus;
+  const next = copy(data);
+  next.familySalary = { regular: regular.amount, bonus: bonus.amount };
+  return { ok: true, data: next };
+}
+
+function salaryField(text: string, label: string): { ok: true; amount: number } | { ok: false; error: string } {
+  if (!text.trim()) return { ok: true, amount: 0 };
+  if (isAmountDraft(text)) return { ok: false, error: tr(`Số ${label} còn dang dở. Gõ đủ số hoặc thêm k, tr.`, `The ${label} amount is unfinished. Finish the number, or add k or tr.`) };
+  const amount = parseAmount(text);
+  if (amount === null || amount < 0) return { ok: false, error: tr(`Số ${label} không hợp lệ`, `The ${label} amount is not valid`) };
+  return { ok: true, amount };
 }
 
 export function saveBudgets(data: AppData, texts: Record<string, string>, scope: LedgerScope = "family"): Result {

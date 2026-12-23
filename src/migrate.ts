@@ -1,7 +1,7 @@
 import { parseRepeat, PLAN_EVERY_MAX, SAVINGS_TERMS } from "./calc";
 import { emptyPlanTable, freshData } from "./defaults";
 import { isIsoDate, isMonthKey, viewingMonth } from "./money";
-import type { Account, AccountKind, AppData, Books, Category, LedgerScope, PlanItem, PlanTable, SavingsDeposit, Transaction, TxType } from "./types";
+import type { Account, AccountKind, AppData, Books, Category, FamilySalary, LedgerScope, PlanItem, PlanTable, SavingsDeposit, Transaction, TxType } from "./types";
 
 const KINDS = new Set<AccountKind>(["bank", "ew", "cash", "cr", "sv"]);
 const TYPES = new Set<TxType>(["t", "x", "p"]);
@@ -35,6 +35,7 @@ function fromCurrent(record: Record<string, unknown>): AppData {
   data.activePlanId = plans.active;
   data.deposits = asDeposits(record.deposits);
   if (typeof record.lastBackup === "string") data.lastBackup = record.lastBackup;
+  data.familySalary = readFamilySalary(record.familySalary);
   return data;
 }
 
@@ -262,6 +263,14 @@ function asDeposits(value: unknown): SavingsDeposit[] {
     deposits.push(deposit);
   }
   return deposits;
+}
+
+function readFamilySalary(value: unknown): FamilySalary {
+  if (!isRecord(value)) return { regular: 0, bonus: 0 };
+  return {
+    regular: Math.max(0, Math.round(numberOr(value.regular, 0))),
+    bonus: Math.max(0, Math.round(numberOr(value.bonus, 0))),
+  };
 }
 
 function numberOr(value: unknown, fallback: number): number {

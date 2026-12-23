@@ -86,5 +86,6 @@ export function freshData(): AppData {
     planTables: [emptyPlanTable()],
     activePlanId: 1,
     deposits: [],
+    familySalary: { regular: 0, bonus: 0 },
   };
 }

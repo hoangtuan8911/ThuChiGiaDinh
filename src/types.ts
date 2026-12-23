@@ -102,6 +102,12 @@ export interface PlanTable {
   items: PlanItem[];
 }
 
+/** Lương gia đình đã cài. 0 = chưa cài mức đó. */
+export interface FamilySalary {
+  regular: number;
+  bonus: number;
+}
+
 export interface AppData {
   version: 3;
   categories: Record<LedgerScope, Books>;
@@ -112,6 +118,7 @@ export interface AppData {
   activePlanId: number;
   deposits: SavingsDeposit[];
   lastBackup?: string;
+  familySalary: FamilySalary;
 }
 
 export type Tone = "ok" | "warn" | "bad" | "none";
