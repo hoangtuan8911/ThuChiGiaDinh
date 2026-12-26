@@ -398,6 +398,11 @@ export function App() {
   }
 
   useEffect(() => {
+    // Safari trên iPhone tô vùng giờ/pin theo theme-color: để cùng màu đầu trang của sổ đang mở.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", scope === "family" ? "#166534" : "#c2410c");
+  }, [scope]);
+
+  useEffect(() => {
     if (opened === loaded.data) return;
     setSaveError(saveAppData(opened));
     writeDirty(true);
@@ -1281,7 +1286,7 @@ export function App() {
           </div>
           <div className="fm-dock">
           {entryOpen && <div className="btns">
-            <button type="button" className="b2" onClick={() => lockEntry()}>{editing === null ? tr("Làm mới", "Clear") : tr("Hủy sửa", "Cancel")}</button>
+            <button type="button" className="b2" onClick={() => lockEntry()}>{editing === null ? tr("Huỷ & Ẩn", "Cancel & hide") : tr("Hủy sửa", "Cancel")}</button>
             {editing !== null && (
               <button type="button" className="b3" onClick={() => {
                 const id = editing;

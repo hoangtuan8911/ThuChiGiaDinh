@@ -654,7 +654,7 @@ button.menu-label.on::after { content: "▾"; }
   header {
     display: flex;
     flex-direction: column;
-    padding: calc(14px + env(safe-area-inset-top, 0px)) 14px 14px;
+    padding: calc(40px + env(safe-area-inset-top, 0px)) 14px 18px;
   }
   .top { order: 1; }
   .mn { order: 2; }

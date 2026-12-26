@@ -13,7 +13,7 @@ export const RELEASES: Release[] = [
   {
     version: "1.1.1",
     date: "2026-12-26",
-    items: ["Icon trên Màn hình chính và tab trình duyệt đổi sang logo TaKebong.", "Dòng phiên bản và giờ cập nhật canh phải theo tên app."],
+    items: ["Icon trên Màn hình chính và tab trình duyệt đổi sang logo TaKebong.", "Dòng phiên bản và giờ cập nhật canh phải theo tên app.", "Đầu trang cao hơn trên điện thoại, vùng giờ/pin cùng màu đầu trang.", "Nút Làm mới đổi tên thành Huỷ & Ẩn."],
   },
   {
     version: "1.1.0",
