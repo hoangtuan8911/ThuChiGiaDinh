@@ -789,3 +789,8 @@ button.menu-label.on::after { content: "▾"; }
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
   }
 }
+
+/* Ô do AI đọc từ ảnh biên lai điền sẵn. */
+input.ai, select.ai { background: var(--warn-bg); border-color: var(--warn); }
+.ai-hint { color: var(--warn); margin-top: 6px; }
+.split-toggle:disabled { opacity: 0.6; }
