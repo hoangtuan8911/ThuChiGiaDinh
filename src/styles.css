@@ -88,7 +88,10 @@ header {
 .page.family header { background: linear-gradient(135deg, #166534, #0f766e); }
 .page.personal header { background: linear-gradient(135deg, #c2410c, #b45309); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-h1 { font-size: 18px; margin: 0; cursor: pointer; user-select: none; white-space: nowrap; }
+h1 { font-size: 18px; margin: 0; cursor: pointer; user-select: none; white-space: nowrap; line-height: 1.2; }
+.brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.brand-logo { width: 34px; height: 34px; flex: none; border-radius: 9px; background: #fff; padding: 2px; object-fit: contain; }
+.ver { display: block; border: 0; background: none; color: #fff; opacity: 0.8; padding: 0; font-size: 11px; font-weight: 600; text-align: left; cursor: pointer; }
 .top-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .menu-btn,
 .refresh-btn {
@@ -131,7 +134,6 @@ h1 { font-size: 18px; margin: 0; cursor: pointer; user-select: none; white-space
 .cloud-line.sync .cloud-mark { animation: cloud-pulse 1s ease-in-out infinite; }
 @keyframes cloud-pulse { 50% { opacity: 0.35; } }
 .status { text-align: center; font-size: 12px; opacity: 0.9; margin-top: 6px; }
-.build-time { text-align: center; font-size: 10px; opacity: 0.7; margin-top: 2px; }
 .scope-bar {
   position: fixed;
   z-index: 7;
@@ -655,7 +657,6 @@ button.menu-label.on::after { content: "▾"; }
   }
   .top { order: 1; }
   .mn { order: 2; }
-  .status-toggle { order: 3; }
   .status-row { order: 4; }
   main {
     display: block;
@@ -676,16 +677,18 @@ button.menu-label.on::after { content: "▾"; }
   .scope-switch.personal i { transform: translateX(20px); }
   .status-row { display: none; }
   .status-toggle {
-    display: block;
-    margin: 8px auto 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    height: 34px;
     border: 0;
-    border-radius: 999px;
+    border-radius: 12px;
     background: rgba(255, 255, 255, 0.2);
     color: #fff;
-    padding: 4px 12px;
-    font-size: 13px;
-    font-weight: 700;
+    padding: 0 8px;
   }
+  .page.status-open .status-toggle { background: rgba(255, 255, 255, 0.38); }
   .page.status-open .status-row {
     display: flex;
     flex-wrap: wrap;
@@ -695,8 +698,7 @@ button.menu-label.on::after { content: "▾"; }
     margin-top: 8px;
   }
   .page.status-open .status-row .cloud-line { width: auto; max-width: 100%; margin: 0; padding: 4px 8px; }
-  .page.status-open .status-row .status,
-  .page.status-open .status-row .build-time { width: auto; margin: 0; }
+  .page.status-open .status-row .status { width: auto; margin: 0; }
   .book-open {
     display: block;
     width: 100%;
@@ -726,7 +728,7 @@ button.menu-label.on::after { content: "▾"; }
   .menu-btn { display: none; }
   .refresh-btn { display: inline-flex; align-items: center; justify-content: center; }
   .cloud-line { width: auto; margin-top: 0; max-width: 280px; }
-  .status, .build-time { width: auto; margin-top: 0; }
+  .status { width: auto; margin-top: 0; }
   .mn { margin: 0 0 0 auto; }
   .scope-bar {
     position: static;

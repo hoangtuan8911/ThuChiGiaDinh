@@ -40,7 +40,7 @@ import {
 import { freshData } from "./defaults";
 import fontUrl from "./fonts/Roboto-Regular.ttf?url";
 import { getLang, reportScopeName, scopeName, setLang, tr, trCloud, useLang } from "./i18n";
-import { editAmount, formatAmountTyping, formatDateTime, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthBounds, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, shortVnd, todayISO, viewingMonth } from "./money";
+import { editAmount, formatAmountTyping, formatDay, formatFullDay, formatSyncTime, formatVnd, isAmountDraft, ledgerMonthOf, monthBounds, monthLabel, monthRangeLabel, parseAmount, parseRate, shiftMonth, shortVnd, todayISO, viewingMonth } from "./money";
 import {
   ADJUST_CATEGORY,
   addCategory,
@@ -75,6 +75,7 @@ import {
 } from "./mutate";
 import { cloudConfig, currentEmail, pullBook, pushBook, readDirty, readReceiptImage, readStamp, signIn, signOut, signUp, writeDirty, writeStamp } from "./cloud";
 import { fillFromReceipt, shrinkImage } from "./receipt";
+import { RELEASES, VERSION, shortStamp } from "./releases";
 import { cloudStatus, planSync } from "./cloudSync";
 import { normalize } from "./migrate";
 import { ReportSheet, type ReportExport } from "./report";
@@ -128,6 +129,7 @@ type Dialog =
   | { kind: "report" }
   | { kind: "pdf" }
   | { kind: "help" }
+  | { kind: "news" }
   | { kind: "menu"; side?: ScreenEdge }
   | { kind: "find" }
   | { kind: "plans" }
@@ -900,7 +902,13 @@ export function App() {
     <div className={`page ${scope}${statusOpen || saveError ? " status-open" : ""}`}>
       <header>
         <div className="top">
-          <h1 onClick={onTitle}>💰 Thu Chi Gia Đình</h1>
+          <div className="brand">
+            <img className="brand-logo" src={`${import.meta.env.BASE_URL}logo-128.png`} alt="TaKebong" />
+            <div>
+              <h1 onClick={onTitle}>Thu Chi Gia Đình</h1>
+              <button type="button" className="ver" onClick={() => push({ kind: "news" })}>v{VERSION} · {shortStamp(BUILD_TIME)}</button>
+            </div>
+          </div>
           <div className="scope-bar">
             <button type="button" className={scope === "family" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("family")}>{tr("Gia đình", "Family")}</button>
             <button
@@ -916,6 +924,9 @@ export function App() {
             <button type="button" className={scope === "personal" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("personal")}>{tr("Cá nhân", "Personal")}</button>
           </div>
           <div className="top-actions">
+            <button type="button" className="status-toggle" aria-expanded={statusOpen} aria-label={statusOpen ? tr("Ẩn mây", "Hide cloud") : tr("Mây", "Cloud")} onClick={() => setStatusOpen((open) => !open)}>
+              <CloudMark mode={cloudLine.mode} />
+            </button>
             <button
               type="button"
               className="refresh-btn"
@@ -929,9 +940,6 @@ export function App() {
           </div>
         </div>
         <input ref={fileRef} className="hidden" type="file" accept="application/json,.json" onChange={(event) => void onRestoreFile(event)} />
-        <button type="button" className="status-toggle" aria-expanded={statusOpen} onClick={() => setStatusOpen((open) => !open)}>
-          {statusOpen ? tr("Ẩn mây", "Hide cloud") : tr("Mây", "Cloud")} {statusOpen ? "▴" : "▾"}
-        </button>
         <div className="status-row">
           <button type="button" className={`cloud-line ${cloudLine.mode}`} onClick={onCloudLine}>
             <CloudMark mode={cloudLine.mode} />
@@ -941,7 +949,6 @@ export function App() {
             </span>
           </button>
           <div className="status" role="status">{saveError ? `⚠ ${saveError}` : `${tr("Đã lưu trên máy", "Saved on this phone")}${data.lastBackup ? ` · ${tr("sao lưu", "backup")} ${formatFullDay(data.lastBackup)}` : ""}`}</div>
-          <div className="build-time">{tr("Cập nhật lúc", "Updated")}: {formatDateTime(BUILD_TIME)}</div>
         </div>
         <div className="mn">
           <button type="button" aria-label={tr("Tháng trước", "Previous month")} onClick={() => setMonth((value) => shiftMonth(value, -1))}>◀</button>
@@ -1564,6 +1571,20 @@ export function App() {
               onClose={pop}
               onExport={(statement) => void exportStatement(statement)}
             />
+          )}
+          {dialog.kind === "news" && (
+            <>
+              <h3>{tr("Có gì mới", "What's new")}</h3>
+              <div className="gd">
+                {RELEASES.map((release) => (
+                  <div key={release.version}>
+                    <p><b>v{release.version}</b> · {formatFullDay(release.date)}</p>
+                    {release.items.map((item) => <p key={item}>• {item}</p>)}
+                  </div>
+                ))}
+              </div>
+              <div className="btns"><button type="button" className="b1" onClick={pop}>{tr("Đóng", "Close")}</button></div>
+            </>
           )}
           {dialog.kind === "help" && (
             <>

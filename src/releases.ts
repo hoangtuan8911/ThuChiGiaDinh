@@ -1,0 +1,38 @@
+/**
+ * Phiên bản app, ghi tay mỗi lần đẩy code lên main:
+ * sửa nhỏ tăng số cuối (1.1.0 → 1.1.1), thay đổi lớn tăng số giữa (1.1.x → 1.2.0).
+ * Thêm một mục vào đầu RELEASES và sửa "version" trong package.json cho khớp.
+ */
+export interface Release {
+  version: string;
+  date: string;
+  items: string[];
+}
+
+export const RELEASES: Release[] = [
+  {
+    version: "1.1.0",
+    date: "2026-12-26",
+    items: [
+      "Nhập chi từ ảnh biên lai chuyển khoản: AI đọc số tiền, ngày, người nhận, điền sẵn form.",
+      "Đầu trang mới: logo TaKebong, phiên bản và ngày cập nhật; nút Mây thu thành biểu tượng ☁.",
+      "Ẩn nút Tạo tài khoản ở mục Mây.",
+      "Bấm vào dòng phiên bản để xem Có gì mới.",
+    ],
+  },
+  {
+    version: "1.0.0",
+    date: "2026-12-23",
+    items: ["Các tính năng trước ngày 26/12/2026."],
+  },
+];
+
+export const VERSION = RELEASES[0].version;
+
+/** "26/12 11:47" theo giờ của máy đang mở app. */
+export function shortStamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}

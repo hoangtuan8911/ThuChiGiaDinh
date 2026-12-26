@@ -29,3 +29,7 @@ Mục Chi có nút **📷 Chọn từ ảnh** (chỉ hiện khi đã cấu hình
 - Khóa nằm trong Supabase → Edge Functions → Secrets: `GEMINI_API_KEY` (bắt buộc), `OWNER_NAMES` (tên chủ sổ, cách nhau dấu phẩy; người nhận trùng tên thì form chuyển sang Chuyển). Không đưa khóa hay tên vào repo.
 - Deploy lại hàm với `verify_jwt` bật (chỉ người đã đăng nhập gọi được).
 - Logic chọn tài khoản theo tên ứng dụng: `src/receipt.ts` (`matchAccount`), có test.
+
+## Phiên bản (đánh số ghi tay)
+
+Mỗi lần đẩy code lên `main` phải tăng phiên bản: sửa nhỏ tăng số cuối (1.1.0 → 1.1.1), thay đổi lớn tăng số giữa (1.1.x → 1.2.0). Sửa 2 chỗ cho khớp: thêm mục mới ở đầu `RELEASES` trong `src/releases.ts` (ngày + các dòng "Có gì mới") và `version` trong `package.json`. Test `src/releases.test.ts` báo lỗi nếu hai chỗ lệch nhau. Đầu trang hiện `v<phiên bản> · <ngày giờ build>`, bấm vào để xem Có gì mới.
