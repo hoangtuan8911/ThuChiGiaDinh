@@ -2243,7 +2243,7 @@ function CloudMark({ mode }: { mode: "on" | "off" | "sync" }) {
 }
 
 function CloudSheet({ email, onClose, onSignedIn, onSignedOut }: { email: string | null; onClose: () => void; onSignedIn: () => void; onSignedOut: () => void }) {
-  const [mode, setMode] = useState<"in" | "up">("in");
+  const [mode] = useState<"in" | "up">("in");
   const [address, setAddress] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -2311,7 +2311,6 @@ function CloudSheet({ email, onClose, onSignedIn, onSignedOut }: { email: string
       <input type="password" autoComplete={mode === "in" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
       {error && <p className="err">{error}</p>}
       <div className="btns">
-        <button type="button" className="b2" onClick={() => setMode(mode === "in" ? "up" : "in")}>{mode === "in" ? tr("Tạo tài khoản", "Create an account") : tr("Đã có tài khoản", "I have an account")}</button>
         <button type="button" className="b1" disabled={busy} onClick={() => void submit()}>{busy ? tr("Đang làm…", "Working…") : mode === "in" ? tr("Đăng nhập", "Sign in") : tr("Tạo", "Create")}</button>
       </div>
     </>
