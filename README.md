@@ -20,6 +20,8 @@ Repo đang riêng tư thì link đó không chạy. Đổi repo thành công kha
 
 Icon trong `public/` là icon tạm, thay khi có file chính thức.
 
+Định dạng tiền của app là kiểu Việt: `168.000` (dấu chấm phân cách nghìn). Chủ app đã chốt giữ kiểu này (26/12/2026), không đổi sang `168,000`.
+
 ## Nhập chi từ ảnh (Gemini)
 
 Mục Chi có nút **📷 Chọn từ ảnh** (chỉ hiện khi đã cấu hình Supabase, cần đăng nhập Mây). App thu nhỏ ảnh, gửi cho Edge Function `doc-anh` (`supabase/functions/doc-anh/index.ts`), hàm này gọi Gemini `gemini-3.5-flash-lite` rồi trả về số tiền, ngày, giờ, người nhận, nội dung, ứng dụng, danh mục gợi ý. App điền sẵn form, tô vàng các ô AI điền; người dùng xem lại rồi tự bấm Lưu.
