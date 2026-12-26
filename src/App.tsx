@@ -904,7 +904,7 @@ export function App() {
         <div className="top">
           <div className="brand">
             <img className="brand-logo" src={`${import.meta.env.BASE_URL}logo-128.png`} alt="TaKebong" />
-            <div>
+            <div className="brand-text">
               <h1 onClick={onTitle}>Thu Chi Gia Đình</h1>
               <button type="button" className="ver" onClick={() => push({ kind: "news" })}>v{VERSION} · {shortStamp(BUILD_TIME)}</button>
             </div>
