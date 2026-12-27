@@ -3,13 +3,18 @@ import type { Account } from "./types";
 
 /** Kết quả hàm đọc ảnh (Supabase Edge Function doc-anh) trả về. */
 export interface ReceiptRead {
+  /** order = ảnh đơn hàng (Shopee, Lazada…); transfer = chuyển khoản, thanh toán khác. */
+  kind?: "order" | "transfer";
   amount: number;
   date: string;
   time: string;
   recipient: string;
   content: string;
+  /** Phương thức thanh toán ghi trong ảnh, ví dụ "Thẻ Tín dụng/Ghi nợ". */
+  payment?: string;
   app: string;
   category: string;
+  sub?: string;
   /** Người nhận là chủ sổ: ghi thành Chuyển thay vì Chi. */
   self: boolean;
 }
@@ -21,7 +26,14 @@ export interface ReceiptFill {
   date: string;
   note: string;
   category: string;
+  sub: string;
   accountId: string;
+}
+
+/** Danh mục chi kèm danh mục con, để gửi cho AI chọn và để kiểm tra kết quả. */
+export interface CategoryChoice {
+  name: string;
+  subs: string[];
 }
 
 /** Các tên gọi khác nhau của cùng một ứng dụng/ngân hàng. */
@@ -56,15 +68,25 @@ export function matchAccount(app: string, accounts: Account[]): string {
   return hits.length === 1 ? hits[0].id : "";
 }
 
-export function fillFromReceipt(read: ReceiptRead, accounts: Account[], categories: string[]): ReceiptFill {
+/** Ảnh ghi trả bằng thẻ tín dụng và sổ có đúng một thẻ tín dụng: chọn thẻ đó. */
+export function matchCreditCard(payment: string, accounts: Account[]): string {
+  if (!hasWord(fold(payment), "TIN DUNG") && !hasWord(fold(payment), "CREDIT")) return "";
+  const cards = accounts.filter((account) => account.kind === "cr");
+  return cards.length === 1 ? cards[0].id : "";
+}
+
+export function fillFromReceipt(read: ReceiptRead, accounts: Account[], categories: CategoryChoice[]): ReceiptFill {
   const amount = Math.round(Math.abs(Number(read.amount) || 0));
+  const parent = read.self ? undefined : categories.find((item) => item.name === read.category);
+  const parts = read.kind === "order" ? [read.content] : [read.time, read.recipient, read.content];
   return {
     type: read.self ? "p" : "x",
     amount: amount > 0 ? formatAmountTyping(String(amount)) : "",
     date: isIsoDate(read.date) ? read.date : "",
-    note: [read.time, read.recipient, read.content].map((part) => (part ?? "").trim()).filter(Boolean).join(" · "),
-    category: !read.self && categories.includes(read.category) ? read.category : "",
-    accountId: matchAccount(read.app ?? "", accounts),
+    note: parts.map((part) => (part ?? "").trim()).filter(Boolean).join(" · "),
+    category: parent ? parent.name : "",
+    sub: parent && read.sub && parent.subs.includes(read.sub) ? read.sub : "",
+    accountId: matchAccount(read.app ?? "", accounts) || matchCreditCard(read.payment ?? "", accounts),
   };
 }
 

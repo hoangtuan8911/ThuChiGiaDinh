@@ -11,6 +11,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.0",
+    date: "2026-12-27",
+    items: [
+      "Chọn từ ảnh: AI chọn luôn danh mục con (ví dụ ảnh Shopee chọn Shopee).",
+      "Ảnh ghi trả bằng thẻ tín dụng và sổ chỉ có 1 thẻ tín dụng: tự chọn thẻ đó.",
+      "Ảnh đơn hàng (Shopee, Lazada…): ghi chú chỉ là tên sản phẩm, số tiền lấy Thành tiền.",
+      "Không lấy nhầm giờ trên thanh trạng thái điện thoại.",
+    ],
+  },
+  {
     version: "1.1.1",
     date: "2026-12-26",
     items: ["Icon trên Màn hình chính và tab trình duyệt đổi sang logo TaKebong.", "Dòng phiên bản và giờ cập nhật canh phải theo tên app.", "Đầu trang cao hơn trên điện thoại, vùng giờ/pin cùng màu đầu trang.", "Nút Làm mới đổi tên thành Huỷ & Ẩn."],

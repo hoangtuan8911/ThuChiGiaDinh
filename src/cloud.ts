@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { normalize } from "./migrate";
 import type { AppData } from "./types";
-import type { ReceiptRead } from "./receipt";
+import type { CategoryChoice, ReceiptRead } from "./receipt";
 
 const STAMP_KEY = "tcgd_cloud_stamp";
 const DIRTY_KEY = "tcgd_cloud_dirty";
@@ -131,7 +131,7 @@ export async function pushBook(book: AppData): Promise<{ ok: true; updatedAt: st
 }
 
 /** Gửi ảnh biên lai cho hàm doc-anh trên Supabase (Gemini đọc). Cần đăng nhập Mây. */
-export async function readReceiptImage(image: string, mime: string, categories: string[]): Promise<{ ok: true; read: ReceiptRead } | { ok: false; error: string }> {
+export async function readReceiptImage(image: string, mime: string, categories: CategoryChoice[]): Promise<{ ok: true; read: ReceiptRead } | { ok: false; error: string }> {
   const supabase = db();
   if (!supabase) return { ok: false, error: "Chưa cấu hình Supabase." };
   const { data: sessionData } = await supabase.auth.getSession();

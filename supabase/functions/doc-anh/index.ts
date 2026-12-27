@@ -13,15 +13,18 @@ const CORS = {
 const SCHEMA = {
   type: "object",
   properties: {
-    amount: { type: "number", description: "Số tiền giao dịch, đơn vị VND, số nguyên dương" },
+    kind: { type: "string", enum: ["order", "transfer"], description: "order = ảnh đơn hàng mua sắm (Shopee, Lazada, Tiki…); transfer = chuyển khoản, thanh toán khác" },
+    amount: { type: "number", description: "Số tiền đã trả, đơn vị VND, số nguyên dương. Đơn hàng: lấy Thành tiền, không lấy giá gốc" },
     date: { type: "string", description: "Ngày giao dịch dạng YYYY-MM-DD, rỗng nếu không thấy" },
-    time: { type: "string", description: "Giờ giao dịch dạng HH:MM, rỗng nếu không thấy" },
+    time: { type: "string", description: "Giờ giao dịch dạng HH:MM in trong nội dung giao dịch. Không lấy đồng hồ trên thanh trạng thái điện thoại (góc trên cùng). Không thấy thì rỗng" },
     recipient: { type: "string", description: "Tên người nhận hoặc đơn vị nhận, giữ nguyên chữ trong ảnh" },
-    content: { type: "string", description: "Nội dung hoặc tin nhắn chuyển khoản, rỗng nếu không có" },
+    content: { type: "string", description: "Nội dung hoặc tin nhắn chuyển khoản. Đơn hàng: tên sản phẩm. Rỗng nếu không có" },
+    payment: { type: "string", description: "Phương thức thanh toán ghi trong ảnh, ví dụ Thẻ Tín dụng/Ghi nợ, ShopeePay, Ví MoMo. Không thấy thì rỗng" },
     app: { type: "string", description: "Tên ứng dụng hoặc ngân hàng của NGƯỜI CHUYỂN (logo, tiêu đề màn hình), ví dụ MoMo, VCB Digibank. Không lấy ngân hàng nhận. Không thấy thì rỗng" },
     category: { type: "string", description: "Một tên trong danh sách danh mục đã cho, hoặc rỗng nếu không chắc" },
+    sub: { type: "string", description: "Một danh mục con của danh mục đã chọn, trong danh sách đã cho, hoặc rỗng nếu không chắc" },
   },
-  required: ["amount", "date", "time", "recipient", "content", "app", "category"],
+  required: ["kind", "amount", "date", "time", "recipient", "content", "payment", "app", "category", "sub"],
 };
 
 function fold(text: string): string {
@@ -39,7 +42,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) return json({ error: "Chưa dán khóa GEMINI_API_KEY vào Supabase Secrets." }, 500);
 
-  let input: { image?: string; mime?: string; categories?: string[] };
+  let input: { image?: string; mime?: string; categories?: unknown[] };
   try {
     input = await req.json();
   } catch {
@@ -47,14 +50,24 @@ Deno.serve(async (req) => {
   }
   const image = typeof input.image === "string" ? input.image : "";
   if (!image || image.length > 6_000_000) return json({ error: "Ảnh trống hoặc quá lớn." }, 400);
-  const categories = Array.isArray(input.categories) ? input.categories.filter((name) => typeof name === "string").slice(0, 200) : [];
+  // Mỗi danh mục: { name, subs }. Bản app cũ gửi chuỗi tên, vẫn nhận.
+  const categories = (Array.isArray(input.categories) ? input.categories : []).slice(0, 200).flatMap((item) => {
+    if (typeof item === "string") return [{ name: item, subs: [] as string[] }];
+    const entry = item as { name?: unknown; subs?: unknown };
+    if (typeof entry?.name !== "string") return [];
+    const subs = Array.isArray(entry.subs) ? entry.subs.filter((sub): sub is string => typeof sub === "string").slice(0, 50) : [];
+    return [{ name: entry.name, subs }];
+  });
+  const categoryText = categories.map((item) => (item.subs.length ? `${item.name} (con: ${item.subs.join(", ")})` : item.name)).join(" | ");
 
   const prompt = [
     "Đây là ảnh chụp màn hình một giao dịch chuyển khoản hoặc thanh toán ở Việt Nam.",
     "Đọc và trả về JSON theo schema. Số tiền là số VND của giao dịch (bỏ dấu chấm, dấu phẩy, chữ đ/VND), không lấy phí, số dư hay mã giao dịch.",
     "Ngày ghi trong ảnh theo kiểu ngày/tháng/năm.",
+    "Giờ: chỉ lấy giờ in trong nội dung giao dịch, bỏ qua đồng hồ trên thanh trạng thái điện thoại.",
     "App/ngân hàng là của người chuyển, nhận ra qua logo hoặc giao diện; không lấy dòng Ngân hàng nhận.",
-    `Danh mục chi để chọn: ${categories.length ? categories.join(" | ") : "(không có)"}. Chỉ chọn đúng một tên trong danh sách, không chắc thì để rỗng.`,
+    "Ảnh đơn hàng (Shopee, Lazada, Tiki…): kind = order, amount = Thành tiền, content = tên sản phẩm, recipient = tên shop.",
+    `Danh mục chi để chọn: ${categoryText || "(không có)"}. Chỉ chọn đúng một tên danh mục, và nếu được thì một danh mục con của nó, đúng chữ trong danh sách; không chắc thì để rỗng. Ví dụ ảnh Shopee thì danh mục con là Shopee nếu có.`,
   ].join("\n");
 
   // Tài liệu REST mới ghi responseFormat; nếu model chưa nhận thì thử lại kiểu cũ responseMimeType + responseJsonSchema.

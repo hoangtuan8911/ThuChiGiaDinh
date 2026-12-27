@@ -95,7 +95,7 @@ function helpArticles(): { title: string; body: string }[] {
   { title: tr("Mở menu", "Open the menu"), body: tr("Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái. Nút ↻ ở đầu trang tải lại app — hữu khi mở từ bookmark hoặc icon Màn hình chính.", "On a phone, swipe in from the left or right edge, or tap Menu. On a computer the menu is the left column. The refresh button at the top reloads the app — useful from a bookmark or Home Screen icon.") },
   { title: tr("Sẽ mua lại", "Buy again"), body: tr("Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần.", "On an expense, turn on Buy again and pick 1 to 11 months or 1 to 5 years. Optional. Old entries can be edited too, on either ledger. The report lists the next date and a 12-month estimate. The ledger still stores the purchase once.") },
   { title: tr("Nhập liệu ngay trên trang chủ", "Enter it on the home page"), body: tr("Form khóa sau mỗi lần lưu hoặc sửa xong. Bấm Thu, Chi hoặc Chuyển thì mới nhập được khoản tiếp. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ.", "The form locks after every save or edit. Tap Income, Expense or Transfer before the next entry. Pick the category and account first. The amount is last and adds thousand dots. Amounts used for that category sit above the field; tap one to fill it again. 50k and 1.5tr still work. An expense dated after today is planned: it is in the ledger but not taken from the account until that day.") },
-  { title: tr("Nhập chi từ ảnh", "Expense from a photo"), body: tr("Đăng nhập Mây trước. Bấm Chi, rồi 📷 Chọn từ ảnh và chọn ảnh biên lai chuyển khoản (MoMo, ngân hàng…). AI đọc số tiền, ngày, giờ, người nhận, nội dung, gợi ý danh mục và tài khoản. Ô nền vàng là ô AI điền: xem lại, sửa nếu sai, rồi bấm Lưu. App không tự lưu. Nếu người nhận là chính chủ sổ, form chuyển sang Chuyển để anh chọn tài khoản nhận.", "Sign in to the cloud first. Tap Expense, then From a photo, and pick a transfer receipt. AI reads the amount, date, time, recipient and message, and suggests a category and account. Yellow fields were filled by AI: check them, fix any mistakes, then save. Nothing is saved automatically. If the recipient is the ledger owner, the form switches to Transfer so you can pick the receiving account.") },
+  { title: tr("Nhập chi từ ảnh", "Expense from a photo"), body: tr("Đăng nhập Mây trước. Bấm Chi, rồi 📷 Chọn từ ảnh và chọn ảnh biên lai chuyển khoản (MoMo, ngân hàng…). AI đọc số tiền, ngày, giờ, người nhận, nội dung, gợi ý danh mục, danh mục con và tài khoản. Ảnh đơn hàng (Shopee, Lazada…) thì ghi chú chỉ là tên sản phẩm. Ô nền vàng là ô AI điền: xem lại, sửa nếu sai, rồi bấm Lưu. App không tự lưu. Nếu người nhận là chính chủ sổ, form chuyển sang Chuyển để anh chọn tài khoản nhận.", "Sign in to the cloud first. Tap Expense, then From a photo, and pick a transfer receipt. AI reads the amount, date, time, recipient and message, and suggests a category and account. Yellow fields were filled by AI: check them, fix any mistakes, then save. Nothing is saved automatically. If the recipient is the ledger owner, the form switches to Transfer so you can pick the receiving account.") },
   { title: tr("Chia lương", "Split pay"), body: tr("Bấm Thu, rồi Chia lương hai sổ. Nếu đã cài Lương gia đình trong Menu → Sổ, nhập Tổng thu: phần Gia đình lấy mức tháng thường hoặc tháng thưởng quý (1, 4, 7, 10, 12 theo tháng sổ), phần còn lại là Cá nhân. Vẫn sửa được trước khi lưu. Chưa cài thì nhập từng phần như trước. Tiền trong tài khoản tăng bằng tổng, chỉ một lần.", "Choose Income, then Split pay across both ledgers. If Family salary is set under Menu → Ledger, enter the Total: the Family share is the regular or quarterly-bonus amount (months 1, 4, 7, 10, 12 of the ledger month), and the rest is Personal. You can still edit before saving. Until it is set, enter each share as before. The account goes up by the total, once.") },
   { title: tr("Sửa, xóa, sắp xếp", "Edit, delete, reorder"), body: tr("Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm dòng không sửa. Bấm nút Sửa cạnh ▲ ▼, rồi Đồng ý, form mới mở. Lưu hoặc hủy xong thì form khóa lại. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước.", "This week’s entries show at once. Other weeks are one income and expense line; tap Show to open them. Tapping the row does not edit. Tap Edit beside ▲ ▼, then Yes, and the form opens. Saving or canceling locks the form again. ▲ ▼ swaps it with the next entry on the same day. Move to Personal or Family sends it to the other ledger, including old entries.") },
   { title: tr("Tìm khoản đã chi", "Find an expense"), body: tr("Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng rồi Đồng ý thì mới mở ra sửa.", "Tap Find under Entries, or open the menu and choose Find an expense. Type the amount to see if it was recorded. Pick Family, Personal, or Both. Tap a row and confirm before it opens for editing.") },
@@ -551,7 +551,7 @@ export function App() {
     setReading(true);
     try {
       const image = await shrinkImage(file);
-      const names = listOf(dataRef.current, scope, "expense").map((item) => item.name);
+      const names = listOf(dataRef.current, scope, "expense").map((item) => ({ name: item.name, subs: item.subs }));
       const result = await readReceiptImage(image.data, image.mime, names);
       if (!result.ok) {
         push({ kind: "msg", text: result.error });
@@ -564,7 +564,8 @@ export function App() {
       if (fill.amount) { setAmount(fill.amount); filled.push("amount"); }
       if (fill.date) { setDate(fill.date); filled.push("date"); }
       if (fill.note) { setNote(fill.note); filled.push("note"); }
-      if (fill.category) { setCategory(fill.category); setSub(""); filled.push("category"); }
+      if (fill.category) { setCategory(fill.category); setSub(fill.sub); filled.push("category"); }
+      if (fill.sub) filled.push("sub");
       if (fill.accountId) { setAccountId(fill.accountId); filled.push("account"); }
       setAiFilled(filled);
     } catch {
@@ -1061,7 +1062,7 @@ export function App() {
               </div>
               <div>
                 <label>{tr("Danh mục con", "Subcategory")}</label>
-                <select value={sub} onChange={(event) => {
+                <select className={aiFilled.includes("sub") ? "ai" : undefined} value={sub} onChange={(event) => {
                   const value = event.target.value;
                   if (value !== "__new__") {
                     setSub(value);
