@@ -797,3 +797,19 @@ button.menu-label.on::after { content: "▾"; }
 input.ai, select.ai { background: var(--warn-bg); border-color: var(--warn); }
 .ai-hint { color: var(--warn); margin-top: 6px; }
 .split-toggle:disabled { opacity: 0.6; }
+/* Nút Chọn từ ảnh: thanh dưới cùng, bên phải (điện thoại); trên đầu trang (máy tính). */
+.photo-btn {
+  margin-left: auto;
+  border: 1.5px solid var(--warn);
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.photo-btn:disabled { opacity: 0.6; }
+@media (max-width: 979px) {
+  .scope-bar { justify-content: flex-start; }
+}

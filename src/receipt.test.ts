@@ -42,6 +42,14 @@ describe("matchCreditCard", () => {
     expect(matchCreditCard("Thẻ Tín dụng/Ghi nợ", accounts)).toBe("");
     expect(matchCreditCard("Thẻ tín dụng", [...accounts, card, { ...card, id: "c2", name: "Tín dụng TCB" }])).toBe("");
   });
+  it("nhiều thẻ: lấy thẻ của lần chi gần nhất cùng danh mục con", () => {
+    const two = [...accounts, card, { ...card, id: "hsbc", name: "Tín dụng HSBC" }];
+    const tx = (id: number, date: string, accountId: string, sub: string) => ({ id, type: "x" as const, date, amount: 1, category: "Mua sắm", sub, accountId, scope: "family" as const });
+    const history = [tx(1, "2026-12-01", "hsbc", "Shopee"), tx(2, "2026-12-20", "vib", "Shopee"), tx(3, "2026-12-25", "hsbc", "Lazada"), tx(4, "2026-12-26", "momo", "Shopee")];
+    expect(matchCreditCard("Thẻ Tín dụng/Ghi nợ", two, history, "Mua sắm", "Shopee")).toBe("vib");
+    expect(matchCreditCard("Thẻ Tín dụng/Ghi nợ", two, history, "Mua sắm", "Tiki")).toBe("");
+    expect(matchCreditCard("Thẻ Tín dụng/Ghi nợ", two, [], "Mua sắm", "Shopee")).toBe("");
+  });
 });
 
 describe("fillFromReceipt", () => {

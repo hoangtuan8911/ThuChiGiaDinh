@@ -11,6 +11,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.1",
+    date: "2026-12-27",
+    items: [
+      "Nút 📷 Chọn từ ảnh chuyển ra góc dưới bên phải, bấm từ màn hình chính là đọc và mở sẵn form Chi.",
+      "Thanh gạt Gia đình/Cá nhân dồn sang trái.",
+      "Sổ có nhiều thẻ tín dụng: ảnh ghi trả bằng thẻ thì chọn thẻ của lần chi gần nhất cùng danh mục con.",
+    ],
+  },
+  {
     version: "1.2.0",
     date: "2026-12-27",
     items: [

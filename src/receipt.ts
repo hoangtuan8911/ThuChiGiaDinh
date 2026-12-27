@@ -1,5 +1,5 @@
 import { formatAmountTyping, isIsoDate } from "./money";
-import type { Account } from "./types";
+import type { Account, Transaction } from "./types";
 
 /** Kết quả hàm đọc ảnh (Supabase Edge Function doc-anh) trả về. */
 export interface ReceiptRead {
@@ -68,25 +68,36 @@ export function matchAccount(app: string, accounts: Account[]): string {
   return hits.length === 1 ? hits[0].id : "";
 }
 
-/** Ảnh ghi trả bằng thẻ tín dụng và sổ có đúng một thẻ tín dụng: chọn thẻ đó. */
-export function matchCreditCard(payment: string, accounts: Account[]): string {
+/**
+ * Ảnh ghi trả bằng thẻ tín dụng: sổ có đúng một thẻ thì chọn thẻ đó.
+ * Nhiều thẻ thì lấy thẻ của lần chi gần nhất cùng danh mục và danh mục con; chưa có lần nào thì để trống.
+ */
+export function matchCreditCard(payment: string, accounts: Account[], history: Transaction[] = [], category = "", sub = ""): string {
   if (!hasWord(fold(payment), "TIN DUNG") && !hasWord(fold(payment), "CREDIT")) return "";
   const cards = accounts.filter((account) => account.kind === "cr");
-  return cards.length === 1 ? cards[0].id : "";
+  if (cards.length === 1) return cards[0].id;
+  if (!category) return "";
+  const ids = new Set(cards.map((card) => card.id));
+  const last = history
+    .filter((tx) => tx.type === "x" && tx.category === category && (tx.sub ?? "") === sub && ids.has(tx.accountId))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)[0];
+  return last?.accountId ?? "";
 }
 
-export function fillFromReceipt(read: ReceiptRead, accounts: Account[], categories: CategoryChoice[]): ReceiptFill {
+export function fillFromReceipt(read: ReceiptRead, accounts: Account[], categories: CategoryChoice[], history: Transaction[] = []): ReceiptFill {
   const amount = Math.round(Math.abs(Number(read.amount) || 0));
   const parent = read.self ? undefined : categories.find((item) => item.name === read.category);
   const parts = read.kind === "order" ? [read.content] : [read.time, read.recipient, read.content];
+  const category = parent ? parent.name : "";
+  const sub = parent && read.sub && parent.subs.includes(read.sub) ? read.sub : "";
   return {
     type: read.self ? "p" : "x",
     amount: amount > 0 ? formatAmountTyping(String(amount)) : "",
     date: isIsoDate(read.date) ? read.date : "",
     note: parts.map((part) => (part ?? "").trim()).filter(Boolean).join(" · "),
-    category: parent ? parent.name : "",
-    sub: parent && read.sub && parent.subs.includes(read.sub) ? read.sub : "",
-    accountId: matchAccount(read.app ?? "", accounts) || matchCreditCard(read.payment ?? "", accounts),
+    category,
+    sub,
+    accountId: matchAccount(read.app ?? "", accounts) || matchCreditCard(read.payment ?? "", accounts, history, category, sub),
   };
 }
 
