@@ -88,7 +88,7 @@ header {
 .page.family header { background: linear-gradient(135deg, #166534, #0f766e); }
 .page.personal header { background: linear-gradient(135deg, #c2410c, #b45309); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-h1 { font-size: 18px; margin: 0; cursor: pointer; user-select: none; white-space: nowrap; line-height: 1.2; }
+h1 { font-size: 18px; margin: 0; user-select: none; white-space: nowrap; line-height: 1.2; }
 .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .brand-logo { width: 34px; height: 34px; flex: none; border-radius: 9px; background: #fff; padding: 2px; object-fit: contain; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; }
@@ -668,14 +668,7 @@ button.menu-label.on::after { content: "▾"; }
   .desk { display: block; }
   .fm { display: block; overflow: visible; }
   .fm-fields { overflow: visible; }
-  /* Điện thoại: trang cuộn trong #root, không cuộn cả tài liệu. iOS (app mở từ icon
-     Màn hình chính) sau khi tải lại tính sai chỗ của phần tử fixed cho tới khi cuộn,
-     nên thanh dưới gắn vào body (absolute) thay vì fixed. */
-  html, body { height: 100%; }
-  body { position: relative; overflow: hidden; }
-  #root { height: 100%; overflow-y: auto; overscroll-behavior-y: contain; }
   .scope-bar {
-    position: absolute;
     gap: 8px;
     padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px));
   }

@@ -11,6 +11,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.4",
+    date: "2026-12-27",
+    items: [
+      "Trả khung trang về như bản 1.2.1: vuốt lại cuộn được cả màn hình (bản 1.2.3 làm thanh dưới kẹt).",
+      "Tạm thời: khung nhỏ góc trên hiện số đo màn hình để tìm lỗi thanh dưới sau khi tải lại. Bấm ✕ để tắt.",
+      "Gỡ tính năng xem mã nguồn (Ctrl+Alt+T, chạm 3 lần vào tiêu đề).",
+    ],
+  },
+  {
     version: "1.2.3",
     date: "2026-12-27",
     items: [

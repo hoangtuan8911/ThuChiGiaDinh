@@ -79,7 +79,6 @@ import { RELEASES, VERSION, shortStamp } from "./releases";
 import { cloudStatus, planSync } from "./cloudSync";
 import { normalize } from "./migrate";
 import { ReportSheet, type ReportExport } from "./report";
-import { SOURCE } from "./source";
 import { storageNotice } from "./browserNotice";
 import { openingSwipe, swipeEdge, type ScreenEdge } from "./edge";
 import { currentRevision, loadAppData, loadMirror, loadUndo, mirrorCurrent, rememberRevision, saveAppData, saveUndo } from "./storage";
@@ -113,7 +112,6 @@ function helpArticles(): { title: string; body: string }[] {
   { title: tr("Dữ liệu nằm trên máy này", "Data stays on this device"), body: tr("Khi chưa đăng nhập Mây, app không gửi số liệu đi đâu. Vẫn có thể mở Menu, chọn Sao lưu ra file JSON rồi Khôi phục trên máy kia.", "Until you sign in to the cloud, the app sends nothing away. You can still open the menu, back up a JSON file, and restore it on the other device.") },
   { title: tr("Xóa toàn bộ dữ liệu", "Delete all data"), body: tr("Mở Menu, chọn Xóa toàn bộ dữ liệu để xóa hết giao dịch, danh mục, tài khoản và ngân sách, bắt đầu nhập lại từ đầu. Bản đang dùng vẫn được giữ để Hoàn tác nếu bấm nhầm. Nếu đang đăng nhập Mây, sổ trên mây cũng bị xóa theo. Nên Sao lưu trước khi xóa.", "Open the menu and choose Delete all data to clear entries, categories, accounts and budgets and start over. The current copy is kept so you can undo. If you are signed in to the cloud, that copy is deleted too. Back up first.") },
   { title: tr("Dữ liệu có thể mất", "Data can be missing"), body: tr("Trên iPhone, Chrome, Safari và icon Màn hình chính là ba sổ khác nhau. Sổ nhập trong Chrome không hiện khi mở icon. Muốn đưa sang icon: trong Chrome mở Menu, bấm Sao lưu, mở icon, mở Menu, bấm Khôi phục. Sau đó chỉ nhập ở một chỗ. Tab Riêng tư, Zalo hoặc Facebook cũng là sổ khác.", "On an iPhone, Chrome, Safari and the Home Screen icon are three different books. What you enter in Chrome does not show on the icon. To move it: in Chrome open the menu, back up, open the icon, open the menu, and restore. After that, enter data in one place only. A private tab, Zalo or Facebook is another book too.") },
-  { title: tr("Xem mã nguồn", "View the source"), body: tr("Nhấn Ctrl+Alt+T, hoặc chạm ba lần vào tiêu đề.", "Press Ctrl+Alt+T, or tap the title three times.") },
   ];
 }
 
@@ -136,7 +134,6 @@ type Dialog =
   | { kind: "totals" }
   | { kind: "balances" }
   | { kind: "statement"; accountId: string }
-  | { kind: "source" }
   | { kind: "cloud" }
   | { kind: "cloud-pick"; remote: AppData; updatedAt: string };
 
@@ -188,7 +185,6 @@ export function App() {
   const [reading, setReading] = useState(false);
   /** Các ô AI vừa điền từ ảnh, tô nền vàng để anh xem lại. */
   const [aiFilled, setAiFilled] = useState<string[]>([]);
-  const taps = useRef<number[]>([]);
   const mirrorChecked = useRef(false);
   const cloudReady = useRef(false);
   const uploadGen = useRef(0);
@@ -449,13 +445,6 @@ export function App() {
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     void navigator.storage?.persist?.();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.ctrlKey && event.altKey && event.key.toLowerCase() === "t") {
-        event.preventDefault();
-        setDialogs((list) => [...list, { kind: "source" }]);
-      }
-    };
-    window.addEventListener("keydown", onKey);
     return () => {
       cancel = true;
       window.clearInterval(timer);
@@ -463,7 +452,6 @@ export function App() {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
-      window.removeEventListener("keydown", onKey);
     };
   }, []);
 
@@ -834,16 +822,6 @@ export function App() {
     downloadBlob(blob, filename);
   }
 
-  function onTitle() {
-    const now = Date.now();
-    taps.current = taps.current.filter((time) => now - time < 600);
-    taps.current.push(now);
-    if (taps.current.length >= 3) {
-      taps.current = [];
-      push({ kind: "source" });
-    }
-  }
-
   const today = todayISO();
   const scopedTx = data.transactions.filter((tx) => tx.scope === scope);
   const totals = monthTotals(scopedTx, month, scope, today);
@@ -913,7 +891,7 @@ export function App() {
           <div className="brand">
             <img className="brand-logo" src={`${import.meta.env.BASE_URL}logo-128.png`} alt="TaKebong" />
             <div className="brand-text">
-              <h1 onClick={onTitle}>Thu Chi Gia Đình</h1>
+              <h1>Thu Chi Gia Đình</h1>
               <button type="button" className="ver" onClick={() => push({ kind: "news" })}>v{VERSION} · {shortStamp(BUILD_TIME)}</button>
             </div>
           </div>
@@ -1631,13 +1609,6 @@ export function App() {
                 <button type="button" className="b2" onClick={() => { adoptRemote(dialog.remote, dialog.updatedAt); pop(); }}>{tr("Dùng sổ trên mây", "Use the cloud copy")}</button>
                 <button type="button" className="b1" onClick={() => { pop(); void uploadCurrent().then((error) => { if (error) push({ kind: "msg", text: error }); }); }}>{tr("Đưa sổ máy này lên mây", "Upload this phone")}</button>
               </div>
-            </>
-          )}
-          {dialog.kind === "source" && (
-            <>
-              <h3>📄 {tr("Mã nguồn", "Source")}</h3>
-              <pre>{SOURCE}</pre>
-              <div className="btns"><button type="button" className="b1" onClick={pop}>{tr("Đóng", "Close")}</button></div>
             </>
           )}
         </Sheet>
