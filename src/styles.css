@@ -813,3 +813,14 @@ input.ai, select.ai { background: var(--warn-bg); border-color: var(--warn); }
 @media (max-width: 979px) {
   .scope-bar { justify-content: flex-start; }
 }
+/* App mở từ icon Màn hình chính trên iPhone: sau khi tải lại, iOS cho khung nhìn ngắn hơn
+   màn hình đúng bằng thanh trạng thái (đo: 873 thay vì 932) tới khi vuốt, nên thanh dưới
+   bám bottom: 0 bị hở. 100lvh luôn bằng cả màn hình, nên neo đáy thanh vào đó. */
+@media (max-width: 979px) and (display-mode: standalone) {
+  .scope-bar {
+    top: 100vh;
+    top: 100lvh;
+    bottom: auto;
+    transform: translate(-50%, -100%);
+  }
+}

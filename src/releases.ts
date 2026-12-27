@@ -11,6 +11,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.5",
+    date: "2026-12-27",
+    items: [
+      "iPhone (mở từ icon Màn hình chính): sau khi bấm ↻ tải lại, thanh dưới cùng nằm sát đáy, không còn hở.",
+      "Gỡ khung đo số tạm thời của bản 1.2.4.",
+    ],
+  },
+  {
     version: "1.2.4",
     date: "2026-12-27",
     items: [
