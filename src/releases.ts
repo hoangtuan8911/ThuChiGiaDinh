@@ -11,6 +11,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.6",
+    date: "2026-12-27",
+    items: [
+      "Bỏ thanh dưới cùng. Nút đổi sổ (ghi Gia đình hoặc Cá nhân, bấm để đổi) nằm bên trái tháng, nút 📷 Chọn từ ảnh nằm bên phải tháng.",
+      "Hết lỗi thanh dưới bị cao lên sau khi bấm ↻ trên iPhone, vì không còn thanh dưới.",
+    ],
+  },
+  {
     version: "1.2.5",
     date: "2026-12-27",
     items: [

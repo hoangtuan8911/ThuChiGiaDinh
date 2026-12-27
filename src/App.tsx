@@ -90,11 +90,11 @@ const BUILD_TIME = __BUILD_TIME__;
 
 function helpArticles(): { title: string; body: string }[] {
   return [
-  { title: tr("Hai sổ", "Two ledgers"), body: tr("Gạt trái là Gia đình (nền sáng), gạt phải là Cá nhân (nền tối). Trên điện thoại công tắc ở cuối màn hình. Trên máy tính công tắc ở đầu trang. Bấm đúng phía đang chọn thì không đổi. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ.", "Left is Family (light). Right is Personal (dark). On a phone the switch sits at the bottom. On a computer it sits in the header. Tapping the side that is already selected does nothing. Each ledger has its own categories, budgets and entries. Account balances are shared.") },
+  { title: tr("Hai sổ", "Two ledgers"), body: tr("Nút bên trái tháng ghi tên sổ đang mở: Gia đình (nền sáng) hoặc Cá nhân (nền tối). Bấm để đổi sang sổ kia. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ.", "The button left of the month shows the open ledger: Family (light) or Personal (dark). Tap it to switch. Each ledger has its own categories, budgets and entries. Account balances are shared.") },
   { title: tr("Mở menu", "Open the menu"), body: tr("Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái. Nút ↻ ở đầu trang tải lại app — hữu khi mở từ bookmark hoặc icon Màn hình chính.", "On a phone, swipe in from the left or right edge, or tap Menu. On a computer the menu is the left column. The refresh button at the top reloads the app — useful from a bookmark or Home Screen icon.") },
   { title: tr("Sẽ mua lại", "Buy again"), body: tr("Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần.", "On an expense, turn on Buy again and pick 1 to 11 months or 1 to 5 years. Optional. Old entries can be edited too, on either ledger. The report lists the next date and a 12-month estimate. The ledger still stores the purchase once.") },
   { title: tr("Nhập liệu ngay trên trang chủ", "Enter it on the home page"), body: tr("Form khóa sau mỗi lần lưu hoặc sửa xong. Bấm Thu, Chi hoặc Chuyển thì mới nhập được khoản tiếp. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ.", "The form locks after every save or edit. Tap Income, Expense or Transfer before the next entry. Pick the category and account first. The amount is last and adds thousand dots. Amounts used for that category sit above the field; tap one to fill it again. 50k and 1.5tr still work. An expense dated after today is planned: it is in the ledger but not taken from the account until that day.") },
-  { title: tr("Nhập chi từ ảnh", "Expense from a photo"), body: tr("Đăng nhập Mây trước. Bấm 📷 Chọn từ ảnh ở góc dưới bên phải (máy tính: trên đầu trang) và chọn ảnh biên lai chuyển khoản (MoMo, ngân hàng…). AI đọc số tiền, ngày, giờ, người nhận, nội dung, gợi ý danh mục, danh mục con và tài khoản. Ảnh đơn hàng (Shopee, Lazada…) thì ghi chú chỉ là tên sản phẩm. Ô nền vàng là ô AI điền: xem lại, sửa nếu sai, rồi bấm Lưu. App không tự lưu. Nếu người nhận là chính chủ sổ, form chuyển sang Chuyển để anh chọn tài khoản nhận.", "Sign in to the cloud first. Tap From a photo at the bottom right (on a computer: in the header) and pick a transfer receipt. AI reads the amount, date, time, recipient and message, and suggests a category and account. Yellow fields were filled by AI: check them, fix any mistakes, then save. Nothing is saved automatically. If the recipient is the ledger owner, the form switches to Transfer so you can pick the receiving account.") },
+  { title: tr("Nhập chi từ ảnh", "Expense from a photo"), body: tr("Đăng nhập Mây trước. Bấm nút 📷 bên phải tháng và chọn ảnh biên lai chuyển khoản (MoMo, ngân hàng…). AI đọc số tiền, ngày, giờ, người nhận, nội dung, gợi ý danh mục, danh mục con và tài khoản. Ảnh đơn hàng (Shopee, Lazada…) thì ghi chú chỉ là tên sản phẩm. Ô nền vàng là ô AI điền: xem lại, sửa nếu sai, rồi bấm Lưu. App không tự lưu. Nếu người nhận là chính chủ sổ, form chuyển sang Chuyển để anh chọn tài khoản nhận.", "Sign in to the cloud first. Tap the 📷 button right of the month and pick a transfer receipt. AI reads the amount, date, time, recipient and message, and suggests a category and account. Yellow fields were filled by AI: check them, fix any mistakes, then save. Nothing is saved automatically. If the recipient is the ledger owner, the form switches to Transfer so you can pick the receiving account.") },
   { title: tr("Chia lương", "Split pay"), body: tr("Bấm Thu, rồi Chia lương hai sổ. Nếu đã cài Lương gia đình trong Menu → Sổ, nhập Tổng thu: phần Gia đình lấy mức tháng thường hoặc tháng thưởng quý (1, 4, 7, 10, 12 theo tháng sổ), phần còn lại là Cá nhân. Vẫn sửa được trước khi lưu. Chưa cài thì nhập từng phần như trước. Tiền trong tài khoản tăng bằng tổng, chỉ một lần.", "Choose Income, then Split pay across both ledgers. If Family salary is set under Menu → Ledger, enter the Total: the Family share is the regular or quarterly-bonus amount (months 1, 4, 7, 10, 12 of the ledger month), and the rest is Personal. You can still edit before saving. Until it is set, enter each share as before. The account goes up by the total, once.") },
   { title: tr("Sửa, xóa, sắp xếp", "Edit, delete, reorder"), body: tr("Giao dịch của tuần này hiện ngay. Các tuần khác chỉ còn một dòng tổng thu và tổng chi, bấm Xem để mở. Chạm dòng không sửa. Bấm nút Sửa cạnh ▲ ▼, rồi Đồng ý, form mới mở. Lưu hoặc hủy xong thì form khóa lại. ▲ ▼ đổi chỗ với giao dịch liền kề trong cùng ngày. Nút Chuyển sang Cá nhân hoặc Gia đình đưa khoản đó sang sổ kia, kể cả khoản đã nhập từ trước.", "This week’s entries show at once. Other weeks are one income and expense line; tap Show to open them. Tapping the row does not edit. Tap Edit beside ▲ ▼, then Yes, and the form opens. Saving or canceling locks the form again. ▲ ▼ swaps it with the next entry on the same day. Move to Personal or Family sends it to the other ledger, including old entries.") },
   { title: tr("Tìm khoản đã chi", "Find an expense"), body: tr("Bấm Tìm ở mục Giao dịch, hoặc mở Menu rồi chọn Tìm khoản đã chi. Gõ số tiền để xem khoản chi đó đã ghi chưa. Chọn Gia đình, Cá nhân, hoặc Cả hai. Bấm một dòng rồi Đồng ý thì mới mở ra sửa.", "Tap Find under Entries, or open the menu and choose Find an expense. Type the amount to see if it was recorded. Pick Family, Personal, or Both. Tap a row and confirm before it opens for editing.") },
@@ -895,26 +895,6 @@ export function App() {
               <button type="button" className="ver" onClick={() => push({ kind: "news" })}>v{VERSION} · {shortStamp(BUILD_TIME)}</button>
             </div>
           </div>
-          <div className="scope-bar">
-            <button type="button" className={scope === "family" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("family")}>{tr("Gia đình", "Family")}</button>
-            <button
-              type="button"
-              className={`scope-switch ${scope}`}
-              role="switch"
-              aria-checked={scope === "personal"}
-              aria-label={scope === "family" ? tr("Đang sổ Gia đình, gạt sang Cá nhân", "Family ledger, switch to Personal") : tr("Đang sổ Cá nhân, gạt sang Gia đình", "Personal ledger, switch to Family")}
-              onClick={() => chooseScope(scope === "family" ? "personal" : "family")}
-            >
-              <i />
-            </button>
-            <button type="button" className={scope === "personal" ? "scope-name on" : "scope-name"} onClick={() => chooseScope("personal")}>{tr("Cá nhân", "Personal")}</button>
-            {cloudConfig() !== null && (
-              <button type="button" className="photo-btn" disabled={reading || editing !== null} onClick={() => photoRef.current?.click()}>
-                {reading ? tr("Đang đọc…", "Reading…") : tr("📷 Chọn từ ảnh", "📷 From a photo")}
-              </button>
-            )}
-            <input ref={photoRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event)} />
-          </div>
           <div className="top-actions">
             <button type="button" className="status-toggle" aria-expanded={statusOpen} aria-label={statusOpen ? tr("Ẩn mây", "Hide cloud") : tr("Mây", "Cloud")} onClick={() => setStatusOpen((open) => !open)}>
               <CloudMark mode={cloudLine.mode} />
@@ -943,12 +923,33 @@ export function App() {
           <div className="status" role="status">{saveError ? `⚠ ${saveError}` : `${tr("Đã lưu trên máy", "Saved on this phone")}${data.lastBackup ? ` · ${tr("sao lưu", "backup")} ${formatFullDay(data.lastBackup)}` : ""}`}</div>
         </div>
         <div className="mn">
+          <button
+            type="button"
+            className="scope-btn"
+            aria-label={scope === "family" ? tr("Đang sổ Gia đình, bấm để sang Cá nhân", "Family ledger, tap for Personal") : tr("Đang sổ Cá nhân, bấm để sang Gia đình", "Personal ledger, tap for Family")}
+            onClick={() => chooseScope(scope === "family" ? "personal" : "family")}
+          >
+            {scope === "family" ? tr("Gia đình", "Family") : tr("Cá nhân", "Personal")}
+          </button>
           <button type="button" aria-label={tr("Tháng trước", "Previous month")} onClick={() => setMonth((value) => shiftMonth(value, -1))}>◀</button>
           <b>
             {monthLabel(month)}
             <small>{monthRangeLabel(month)}</small>
           </b>
           <button type="button" aria-label={tr("Tháng sau", "Next month")} onClick={() => setMonth((value) => shiftMonth(value, 1))}>▶</button>
+          {cloudConfig() !== null && (
+            <button
+              type="button"
+              className="cam-btn"
+              aria-label={reading ? tr("Đang đọc ảnh", "Reading the photo") : tr("Chọn từ ảnh", "From a photo")}
+              title={tr("Chọn từ ảnh", "From a photo")}
+              disabled={reading || editing !== null}
+              onClick={() => photoRef.current?.click()}
+            >
+              {reading ? "⏳" : "📷"}
+            </button>
+          )}
+          <input ref={photoRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event)} />
         </div>
       </header>
       <main>

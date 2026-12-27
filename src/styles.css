@@ -46,7 +46,7 @@ button { cursor: pointer; touch-action: manipulation; }
   max-width: 560px;
   margin: 0 auto;
   min-height: 100dvh;
-  padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }
 body:has(.page.family), .page.family {
   --bg: #eef6f1;
@@ -135,62 +135,6 @@ h1 { font-size: 18px; margin: 0; user-select: none; white-space: nowrap; line-he
 .cloud-line.sync .cloud-mark { animation: cloud-pulse 1s ease-in-out infinite; }
 @keyframes cloud-pulse { 50% { opacity: 0.35; } }
 .status { text-align: center; font-size: 12px; opacity: 0.9; margin-top: 6px; }
-.scope-bar {
-  position: fixed;
-  z-index: 7;
-  left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
-  width: min(560px, 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
-  background: var(--bg);
-  box-shadow: 0 -8px 18px rgba(15, 23, 42, 0.08);
-}
-.page:has(.ov-bg) .scope-bar, .page:has(.drawer-bg) .scope-bar { display: none; }
-.scope-name {
-  border: 0;
-  background: transparent;
-  color: var(--mu);
-  font-size: 16px;
-  font-weight: 700;
-  padding: 10px 2px;
-}
-.page.family .scope-name.on { color: #166534; }
-.page.personal .scope-name.on { color: #fdba74; }
-.scope-switch {
-  position: relative;
-  width: 76px;
-  height: 40px;
-  flex: none;
-  border: 0;
-  border-radius: 999px;
-  padding: 0;
-  background: #d1d5db;
-}
-.page.family .scope-switch { background: #86efac; }
-.page.personal .scope-switch { background: #334155; }
-.scope-switch i {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
-  transition: transform 0.18s ease;
-}
-.scope-switch.personal i { transform: translateX(36px); }
-@media (prefers-reduced-motion: reduce) {
-  .scope-switch i { transition: none; }
-}
-@media (prefers-color-scheme: dark) {
-  .scope-bar { box-shadow: 0 -8px 18px rgba(0, 0, 0, 0.35); }
-}
 .mn { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 10px; }
 .mn b { display: flex; flex-direction: column; align-items: center; font-size: 17px; min-width: 150px; text-align: center; line-height: 1.2; }
 .mn b small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; }
@@ -649,7 +593,7 @@ button.menu-label.on::after { content: "▾"; }
     min-height: 100dvh;
     overflow: visible;
     display: block;
-    padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   }
   header {
     display: flex;
@@ -668,14 +612,8 @@ button.menu-label.on::after { content: "▾"; }
   .desk { display: block; }
   .fm { display: block; overflow: visible; }
   .fm-fields { overflow: visible; }
-  .scope-bar {
-    gap: 8px;
-    padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px));
-  }
-  .scope-name { font-size: 13px; padding: 6px 2px; }
-  .scope-switch { width: 46px; height: 26px; }
-  .scope-switch i { top: 3px; left: 3px; width: 20px; height: 20px; }
-  .scope-switch.personal i { transform: translateX(20px); }
+  header .mn { gap: 8px; }
+  header .mn b { min-width: 118px; }
   .status-row { display: none; }
   .status-toggle {
     display: inline-flex;
@@ -731,24 +669,6 @@ button.menu-label.on::after { content: "▾"; }
   .cloud-line { width: auto; margin-top: 0; max-width: 280px; }
   .status { width: auto; margin-top: 0; }
   .mn { margin: 0 0 0 auto; }
-  .scope-bar {
-    position: static;
-    left: auto;
-    bottom: auto;
-    transform: none;
-    width: auto;
-    order: 0;
-    margin-left: auto;
-    padding: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  .scope-name { color: rgba(255, 255, 255, 0.78); }
-  .page.family .scope-name.on,
-  .page.personal .scope-name.on { color: #fff; }
-  .scope-switch,
-  .page.family .scope-switch,
-  .page.personal .scope-switch { background: rgba(255, 255, 255, 0.28); }
   main { margin-top: 12px; padding: 0 12px; }
   .desk {
     display: grid;
@@ -797,30 +717,15 @@ button.menu-label.on::after { content: "▾"; }
 input.ai, select.ai { background: var(--warn-bg); border-color: var(--warn); }
 .ai-hint { color: var(--warn); margin-top: 6px; }
 .split-toggle:disabled { opacity: 0.6; }
-/* Nút Chọn từ ảnh: thanh dưới cùng, bên phải (điện thoại); trên đầu trang (máy tính). */
-.photo-btn {
-  margin-left: auto;
-  border: 1.5px solid var(--warn);
+/* Nút sổ (trái tháng) và nút 📷 Chọn từ ảnh (phải tháng) trên đầu trang. */
+.mn .scope-btn {
+  width: auto;
+  min-width: 76px;
   border-radius: 999px;
-  background: var(--warn-bg);
-  color: var(--warn);
-  padding: 8px 14px;
+  padding: 0 12px;
   font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
 }
-.photo-btn:disabled { opacity: 0.6; }
-@media (max-width: 979px) {
-  .scope-bar { justify-content: flex-start; }
-}
-/* App mở từ icon Màn hình chính trên iPhone: sau khi tải lại, iOS cho khung nhìn ngắn hơn
-   màn hình đúng bằng thanh trạng thái (đo: 873 thay vì 932) tới khi vuốt, nên thanh dưới
-   bám bottom: 0 bị hở. 100lvh luôn bằng cả màn hình, nên neo đáy thanh vào đó. */
-@media (max-width: 979px) and (display-mode: standalone) {
-  .scope-bar {
-    top: 100vh;
-    top: 100lvh;
-    bottom: auto;
-    transform: translate(-50%, -100%);
-  }
-}
+.mn .cam-btn { font-size: 18px; }
+.mn .cam-btn:disabled { opacity: 0.6; }
