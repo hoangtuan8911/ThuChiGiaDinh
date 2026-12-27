@@ -11,6 +11,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.3",
+    date: "2026-12-27",
+    items: [
+      "iPhone: đổi khung trang trên điện thoại (trang cuộn bên trong, thanh dưới gắn cố định ở đáy) để sau khi bấm ↻ tải lại, thanh dưới không bị cao lên.",
+      "Bỏ cách tự cuộn nhẹ của bản 1.2.2 vì chưa hết lỗi.",
+    ],
+  },
+  {
     version: "1.2.2",
     date: "2026-12-27",
     items: [

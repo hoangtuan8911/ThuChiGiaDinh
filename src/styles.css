@@ -668,7 +668,14 @@ button.menu-label.on::after { content: "▾"; }
   .desk { display: block; }
   .fm { display: block; overflow: visible; }
   .fm-fields { overflow: visible; }
+  /* Điện thoại: trang cuộn trong #root, không cuộn cả tài liệu. iOS (app mở từ icon
+     Màn hình chính) sau khi tải lại tính sai chỗ của phần tử fixed cho tới khi cuộn,
+     nên thanh dưới gắn vào body (absolute) thay vì fixed. */
+  html, body { height: 100%; }
+  body { position: relative; overflow: hidden; }
+  #root { height: 100%; overflow-y: auto; overscroll-behavior-y: contain; }
   .scope-bar {
+    position: absolute;
     gap: 8px;
     padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px));
   }
