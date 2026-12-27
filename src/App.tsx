@@ -90,7 +90,7 @@ const BUILD_TIME = __BUILD_TIME__;
 
 function helpArticles(): { title: string; body: string }[] {
   return [
-  { title: tr("Hai sổ", "Two ledgers"), body: tr("Nút bên trái tháng ghi tên sổ đang mở: Gia đình (nền sáng) hoặc Cá nhân (nền tối). Bấm để đổi sang sổ kia. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ.", "The button left of the month shows the open ledger: Family (light) or Personal (dark). Tap it to switch. Each ledger has its own categories, budgets and entries. Account balances are shared.") },
+  { title: tr("Hai sổ", "Two ledgers"), body: tr("Nút tròn bên trái tháng cho biết sổ đang mở: 🏠 là Gia đình (nền sáng), 👤 là Cá nhân (nền tối). Bấm để đổi sang sổ kia. Mỗi sổ có danh mục cha, danh mục con, ngân sách và giao dịch riêng. Số dư tài khoản là số chung của cả hai sổ.", "The round button left of the month shows the open ledger: 🏠 Family (light) or 👤 Personal (dark). Tap it to switch. Each ledger has its own categories, budgets and entries. Account balances are shared.") },
   { title: tr("Mở menu", "Open the menu"), body: tr("Trên điện thoại, vuốt từ mép trái hoặc mép phải vào trong, hoặc bấm ☰ Menu. Trên máy tính, menu nằm sẵn ở cột trái. Nút ↻ ở đầu trang tải lại app — hữu khi mở từ bookmark hoặc icon Màn hình chính.", "On a phone, swipe in from the left or right edge, or tap Menu. On a computer the menu is the left column. The refresh button at the top reloads the app — useful from a bookmark or Home Screen icon.") },
   { title: tr("Sẽ mua lại", "Buy again"), body: tr("Trên khoản chi, bật Sẽ mua lại rồi chọn số tháng (từ 1 đến 11) hoặc số năm (từ 1 đến 5). Không bắt buộc. Khoản cũ bấm vào để sửa cũng được, cả sổ Gia đình lẫn Cá nhân. Báo cáo có mục Cần mua lại để xem lần tới và ước tính 12 tháng. Sổ vẫn chỉ ghi một lần.", "On an expense, turn on Buy again and pick 1 to 11 months or 1 to 5 years. Optional. Old entries can be edited too, on either ledger. The report lists the next date and a 12-month estimate. The ledger still stores the purchase once.") },
   { title: tr("Nhập liệu ngay trên trang chủ", "Enter it on the home page"), body: tr("Form khóa sau mỗi lần lưu hoặc sửa xong. Bấm Thu, Chi hoặc Chuyển thì mới nhập được khoản tiếp. Chọn danh mục và tài khoản trước. Số tiền ở cuối, tự có dấu chấm phần nghìn. Các số đã nhập của danh mục đó hiện phía trên ô tiền, bấm để điền lại. Vẫn gõ được 50k hoặc 1,5tr. Nếu ngày chi sau hôm nay, khoản là dự kiến: đã ghi vào sổ nhưng chưa trừ tài khoản. Đến đúng ngày đó mới trừ.", "The form locks after every save or edit. Tap Income, Expense or Transfer before the next entry. Pick the category and account first. The amount is last and adds thousand dots. Amounts used for that category sit above the field; tap one to fill it again. 50k and 1.5tr still work. An expense dated after today is planned: it is in the ledger but not taken from the account until that day.") },
@@ -927,9 +927,10 @@ export function App() {
             type="button"
             className="scope-btn"
             aria-label={scope === "family" ? tr("Đang sổ Gia đình, bấm để sang Cá nhân", "Family ledger, tap for Personal") : tr("Đang sổ Cá nhân, bấm để sang Gia đình", "Personal ledger, tap for Family")}
+            title={scope === "family" ? tr("Sổ Gia đình", "Family ledger") : tr("Sổ Cá nhân", "Personal ledger")}
             onClick={() => chooseScope(scope === "family" ? "personal" : "family")}
           >
-            {scope === "family" ? tr("Gia đình", "Family") : tr("Cá nhân", "Personal")}
+            {scope === "family" ? "🏠" : "👤"}
           </button>
           <button type="button" aria-label={tr("Tháng trước", "Previous month")} onClick={() => setMonth((value) => shiftMonth(value, -1))}>◀</button>
           <b>

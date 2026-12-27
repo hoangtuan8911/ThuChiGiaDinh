@@ -11,6 +11,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.2.7",
+    date: "2026-12-27",
+    items: [
+      "Nút đổi sổ thành nút tròn cùng cỡ nút 📷: 🏠 là Gia đình, 👤 là Cá nhân, bấm để đổi.",
+    ],
+  },
+  {
     version: "1.2.6",
     date: "2026-12-27",
     items: [

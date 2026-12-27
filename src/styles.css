@@ -717,15 +717,6 @@ button.menu-label.on::after { content: "▾"; }
 input.ai, select.ai { background: var(--warn-bg); border-color: var(--warn); }
 .ai-hint { color: var(--warn); margin-top: 6px; }
 .split-toggle:disabled { opacity: 0.6; }
-/* Nút sổ (trái tháng) và nút 📷 Chọn từ ảnh (phải tháng) trên đầu trang. */
-.mn .scope-btn {
-  width: auto;
-  min-width: 76px;
-  border-radius: 999px;
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.mn .cam-btn { font-size: 18px; }
+/* Nút sổ 🏠/👤 (trái tháng) và nút 📷 Chọn từ ảnh (phải tháng): tròn, cùng cỡ. */
+.mn .scope-btn, .mn .cam-btn { font-size: 18px; }
 .mn .cam-btn:disabled { opacity: 0.6; }
